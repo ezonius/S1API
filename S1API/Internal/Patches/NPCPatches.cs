@@ -1929,32 +1929,17 @@ namespace S1API.Internal.Patches
             }
         }
 
-        /// <summary>
-        /// Guard: Template prefabs created by S1API should never be saved.
-        /// If the object name starts with "S1API_" treat it as a non-saveable template.
-        /// </summary>
-        [HarmonyPatch(typeof(S1NPCs.NPC), nameof(S1NPCs.NPC.ShouldSave))]
-        [HarmonyPrefix]
-        private static bool NPC_ShouldSave_Prefix(S1NPCs.NPC __instance, ref bool __result)
-        {
-            try
-            {
-                if (__instance != null && __instance.gameObject != null)
-                {
-                    string n = __instance.gameObject.name;
-                    if (!string.IsNullOrEmpty(n) && n.StartsWith("S1API_", StringComparison.Ordinal))
-                    {
-                        __result = false;
-                        return false; // skip original
-                    }
-                }
-            }
-            catch
-            {
-            }
-
-            return true;
-        }
+        // NOTE: S1API used to Harmony-patch NPC.ShouldSave here to keep "S1API_" template prefabs
+        // out of saves. On game 0.4.8 that one detour crashes the process during startup
+        // (coreclr AV 0xc0000005, fault offset 0x1d4089, a few seconds after MelonLoader registers
+        // SM_Component). The prefix body was never the problem: ShouldSave is a virtual,
+        // native-backed interop method, and detouring it is what kills the process. Bisecting the
+        // 54 patch classes and then the 30 methods of NPCPatches left this as the only trigger.
+        //
+        // The guard is redundant regardless: NPCManager_GetSaveString_Prefix below replaces the save
+        // enumeration wholesale and skips every "S1API_" template before ShouldSave is consulted, so
+        // templates still never reach a save file. Do not re-add a patch on NPC.ShouldSave without
+        // re-testing 0.4.8 startup.
 
         /// <summary>
         /// Replace NPCManager.GetSaveString with a sanitized implementation that ignores
