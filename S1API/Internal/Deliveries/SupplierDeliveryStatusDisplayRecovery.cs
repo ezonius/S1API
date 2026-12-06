@@ -106,7 +106,7 @@ namespace S1API.Internal.Deliveries
                 if (deliveryShop != null
                     && deliveryShop.MatchingShop != null
                     && string.Equals(
-                        deliveryShop.MatchingShopInterfaceName,
+                        deliveryShop.MatchingShopInterfaceCode,
                         shopName,
                         StringComparison.Ordinal))
                 {

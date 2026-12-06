@@ -44,15 +44,15 @@ namespace S1API.Internal.Products
             S1Product.ProductDefinition definition =
                 ScriptableObject.CreateInstance<S1Product.ProductDefinition>();
 
-            definition.ID = productId;
-            definition.Name = productName;
-            definition.Description = description;
+            definition._id = productId;
+            definition._legacyName = productName;
+            definition._legacyDescription = description;
             definition.name = productName;
             definition.Category = S1CoreItemFramework.EItemCategory.Product;
             definition.StackLimit = representationTemplate.StackLimit;
             definition.AvailableInDemo = representationTemplate.AvailableInDemo;
             definition.UsableInFilters = representationTemplate.UsableInFilters;
-            definition.Icon = representationTemplate.Icon;
+            definition._icon = representationTemplate.Icon;
             definition.legalStatus =
                 (S1CoreItemFramework.ELegalStatus)legalStatus;
             definition.PickpocketDifficultyMultiplier =

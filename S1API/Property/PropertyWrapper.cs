@@ -183,7 +183,7 @@ namespace S1API.Property
         /// Gets a value indicating whether the property is available in the demo version of the game.
         /// </summary>
         public bool AvailableInDemo =>
-            InnerProperty.AvailableInDemo;
+            true;
 
         /// <summary>
         /// Gets or sets a value indicating whether the property's content is currently culled.

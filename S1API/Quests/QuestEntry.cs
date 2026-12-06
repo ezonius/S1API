@@ -1,4 +1,4 @@
-﻿#if (IL2CPPMELON)
+#if (IL2CPPMELON)
 using S1Quests = Il2CppScheduleOne.Quests;
 #elif MONOMELON
 using S1Quests = ScheduleOne.Quests;
@@ -55,8 +55,8 @@ namespace S1API.Quests
         /// </summary>
         public string Title
         {
-            get => S1QuestEntry.Title;
-            set => S1QuestEntry.SetEntryTitle(value);
+            get => S1QuestEntry.EntryTitle;
+            set => S1QuestEntry.EntryTitle = value;
         }
 
         /// <summary>

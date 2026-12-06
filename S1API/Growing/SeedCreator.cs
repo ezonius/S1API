@@ -30,15 +30,15 @@ namespace S1API.Growing
         {
             S1Growing.SeedDefinition seed = ScriptableObject.CreateInstance<S1Growing.SeedDefinition>();
 
-            seed.ID = id;
-            seed.Name = name;
-            seed.Description = description;
+            seed._id = id;
+            seed._legacyName = name;
+            seed._legacyDescription = description;
             seed.StackLimit = stackLimit;
             seed.Category = S1CoreItemFramework.EItemCategory.Agriculture;
 
            // if (icon != null)
            // {
-           //     seed.Icon = icon;
+           //     seed._icon = icon;
            // }
            // commented out for more test later.
 

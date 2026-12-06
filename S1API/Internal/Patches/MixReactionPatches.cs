@@ -348,7 +348,8 @@ namespace S1API.Internal.Patches
                 null,
                 generated.ID,
                 autoList: false);
-            productManager.onNewProductCreated?.Invoke(generated);
+            // Game 0.4.8 removed ProductManager.onNewProductCreated; SetProductDiscovered above is
+            // now the only native notification.
         }
 
     }

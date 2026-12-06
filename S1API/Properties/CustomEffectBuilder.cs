@@ -224,7 +224,7 @@ namespace S1API.Properties
             S1Properties.Effect effect = ScriptableObject.CreateInstance<S1Properties.Refreshing>();
             effect.name = _id;
             effect.ID = _id;
-            effect.Name = string.IsNullOrEmpty(_name) ? _id : _name;
+            effect._name = string.IsNullOrEmpty(_name) ? _id : _name;
             effect.Description = _description;
             effect.Tier = _tier;
             effect.Addictiveness = _addictiveness;

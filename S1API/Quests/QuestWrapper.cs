@@ -39,7 +39,7 @@ namespace S1API.Quests
         /// <summary>
         /// The quest title.
         /// </summary>
-        public string Title => _isBaseGameQuest ? _baseGameQuest!.Title : _modQuest!.S1Quest.Title;
+        public string Title => _isBaseGameQuest ? _baseGameQuest!.title : _modQuest!.S1Quest.title;
 
         /// <summary>
         /// An action called once a quest has been completed.

@@ -68,7 +68,7 @@ namespace S1API.Internal.Deliveries
                 if (existing?.Shop == null)
                     continue;
                 if (existing.Shop.MatchingShop == shop
-                    || string.Equals(existing.Shop.MatchingShopInterfaceName, shop.ShopName, StringComparison.Ordinal))
+                    || string.Equals(existing.Shop.MatchingShopInterfaceCode, shop.ShopName, StringComparison.Ordinal))
                 {
                     existing.Shop.AvailableByDefault = available;
                     existing.Button?.gameObject.SetActive(available);
@@ -91,7 +91,7 @@ namespace S1API.Internal.Deliveries
             ResetShopState(deliveryShop);
             button.onClick.RemoveAllListeners();
             deliveryShop.gameObject.name = $"S1API_{SupplierRuntimeIds.Sanitize(shop.ShopName)}_DeliveryShop";
-            deliveryShop.MatchingShopInterfaceName = shop.ShopName;
+            deliveryShop.MatchingShopInterfaceCode = shop.ShopName;
             deliveryShop.AvailableByDefault = available;
             button.gameObject.name = $"S1API_{SupplierRuntimeIds.Sanitize(shop.ShopName)}_DeliveryButton";
             Text? label = button.GetComponentInChildren<Text>(true);
@@ -228,8 +228,8 @@ namespace S1API.Internal.Deliveries
             shop.OnSelect = null;
             shop.BackButton?.onClick.RemoveAllListeners();
             shop.OrderButton?.onClick.RemoveAllListeners();
-            shop.DestinationDropdown?.onValueChanged.RemoveAllListeners();
-            shop.LoadingDockDropdown?.onValueChanged.RemoveAllListeners();
+            shop._destinationDropdown?.onValueChanged.RemoveAllListeners();
+            shop._loadingDockDropdown?.onValueChanged.RemoveAllListeners();
 
             object? entriesPanel = ReflectionUtils.TryGetFieldOrProperty(shop, "_entriesPanel");
             ReflectionUtils.GetMethod(

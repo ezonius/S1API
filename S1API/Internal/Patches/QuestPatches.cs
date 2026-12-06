@@ -67,8 +67,8 @@ namespace S1API.Internal.Patches
 
                 foreach (var path in approved)
                 {
-                    if (!saveManager.ApprovedBaseLevelPaths.Contains(path))
-                        saveManager.ApprovedBaseLevelPaths.Add(path);
+                    if (!saveManager._approvedBaseLevelPaths.Contains(path))
+                        saveManager._approvedBaseLevelPaths.Add(path);
                 }
 
                 var questsPath = Path.Combine(saveFolderPath, "Modded", "Quests");

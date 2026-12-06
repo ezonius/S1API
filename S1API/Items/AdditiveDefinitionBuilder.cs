@@ -80,13 +80,13 @@ namespace S1API.Items
                 return;
 
             // Basic ItemDefinition properties
-            _definition.Name = source.Name;
-            _definition.Description = source.Description;
+            _definition._legacyName = source.Name;
+            _definition._legacyDescription = source.Description;
             _definition.Category = source.Category;
             _definition.StackLimit = source.StackLimit;
             _definition.AvailableInDemo = source.AvailableInDemo;
             _definition.UsableInFilters = source.UsableInFilters;
-            _definition.Icon = source.Icon;
+            _definition._icon = source.Icon;
             _definition.legalStatus = source.legalStatus;
             _definition.PickpocketDifficultyMultiplier = source.PickpocketDifficultyMultiplier;
             _definition.CombatUtility = source.CombatUtility;
@@ -113,9 +113,9 @@ namespace S1API.Items
         /// </summary>
         public AdditiveDefinitionBuilder WithBasicInfo(string id, string name, string description, ItemCategory category)
         {
-            _definition.ID = id;
-            _definition.Name = name;
-            _definition.Description = description;
+            _definition._id = id;
+            _definition._legacyName = name;
+            _definition._legacyDescription = description;
             _definition.Category = (S1CoreItemFramework.EItemCategory)category;
 
             var displayName = string.IsNullOrEmpty(name) ? id : name;
@@ -145,7 +145,7 @@ namespace S1API.Items
         /// </summary>
         public AdditiveDefinitionBuilder WithIcon(Sprite icon)
         {
-            _definition.Icon = icon;
+            _definition._icon = icon;
             return this;
         }
 

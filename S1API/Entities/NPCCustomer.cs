@@ -1117,7 +1117,7 @@ namespace S1API.Entities
                 var hintDisplay = S1DevUtilities.Singleton<S1UI.HintDisplay>.Instance;
                 if (hintDisplay != null)
                 {
-                    hintDisplay.ShowHint_20s($"You can now hire <h1>{dealer.NPC.FullName}</h> as a dealer.");
+                    hintDisplay.ShowHintForDuration($"You can now hire <h1>{dealer.NPC.FullName}</h> as a dealer.", 20f);
                 }
                 
                 // Show dialogue if player is nearby
@@ -1126,11 +1126,11 @@ namespace S1API.Entities
                 {
                     // Get dialogue database from the NPC's dialogue handler
                     var dialogueHandler = NPC.S1NPC?.DialogueHandler;
-                    if (dialogueHandler != null && dialogueHandler.Database != null)
+                    if (dialogueHandler != null)
                     {
-                        // Get dialogue line
-                        var dialogueLine = dialogueHandler.Database.GetLine(
-                            S1Dialogue.EDialogueModule.Customer, 
+                        // Game 0.4.8 removed DialogueHandler.Database and module-scoped GetLine; lines
+                        // now resolve by flat key through the handler's runtime dialogue collection.
+                        var dialogueLine = dialogueHandler.GetDialogueLine(
                             "post_deal_recommend_dealer"
                         );
                         

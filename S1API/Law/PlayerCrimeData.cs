@@ -1,7 +1,9 @@
 #if (IL2CPPMELON)
 using S1PlayerScripts = Il2CppScheduleOne.PlayerScripts;
+using S1Law = Il2CppScheduleOne.Law;
 #elif MONOMELON
 using S1PlayerScripts = ScheduleOne.PlayerScripts;
+using S1Law = ScheduleOne.Law;
 #endif
 
 using UnityEngine;
@@ -76,7 +78,7 @@ namespace S1API.Law
         /// </remarks>
         public void SetPursuitLevel(PursuitLevel level)
         {
-            S1CrimeData.SetPursuitLevel((S1PlayerScripts.PlayerCrimeData.EPursuitLevel)level);
+            S1CrimeData.SetPursuitLevel((S1Law.EPursuitLevel)level);
         }
 
         /// <summary>

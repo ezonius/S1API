@@ -347,7 +347,7 @@ namespace S1API.Internal.Products
             definition.Equippable = held;
             definition.StationItem = station;
             definition.FunctionalProduct = functional;
-            definition.Icon = icon;
+            definition._icon = icon;
             definition.ConsumeAnimation = consumption;
 
             List<Object> previous = state.GeneratedObjects;
@@ -749,7 +749,7 @@ namespace S1API.Internal.Products
                                 out lastError);
                         if (result == GeneratedIconAttemptResult.Success)
                         {
-                            request.Product.Definition.Icon = icon;
+                            request.Product.Definition._icon = icon;
                             state.GeneratedObjects.Add(texture!);
                             state.GeneratedObjects.Add(icon!);
                             state.IsGeneratedIconPending = false;
@@ -1552,7 +1552,7 @@ namespace S1API.Internal.Products
                 throw new InvalidOperationException(
                     "Presentation state was not initialized.");
             S1Product.ProductDefinition definition = product.Definition;
-            definition.Icon = state.BaselineIcon;
+            definition._icon = state.BaselineIcon;
             definition.StoredItem = state.BaselineStoredItem;
             definition.Equippable = state.BaselineEquippable;
             definition.StationItem = state.BaselineStationItem;

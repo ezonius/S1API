@@ -227,11 +227,11 @@ namespace S1API.Internal.Map
             ApplyLocation();
 
             _nativePOI = _root.AddComponent<S1Map.POI>();
-            _nativePOI.onUICreated = new UnityEvent();
+            _nativePOI.OnUICreated = new UnityEvent();
 #if IL2CPPMELON
-            _nativePOI.onUICreated.AddListener((UnityAction)ApplyUIState);
+            _nativePOI.OnUICreated.AddListener((UnityAction)ApplyUIState);
 #else
-            _nativePOI.onUICreated.AddListener(new UnityAction(ApplyUIState));
+            _nativePOI.OnUICreated.AddListener(new UnityAction(ApplyUIState));
 #endif
             _nativePOI.AutoUpdatePosition = true;
             _nativePOI.Rotate = _owner.RotateWithTarget;

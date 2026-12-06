@@ -43,15 +43,12 @@ namespace S1API.Internal.Entities
 #endif
 
         // A pre-registration pass, the contract-load preparation and the pending spawn queue each touch every custom
-        // NPC in one frame. The movement preset and fallback dialogue database lookups scan all loaded objects, a set
-        // each new clone adds to, and a scan that finds nothing has nothing to cache, so every NPC paid for full scans
-        // that grew with the NPCs before it. Inside a lookup batch the first result, "none found" included, is reused
-        // until the batch ends.
+        // NPC in one frame. The movement preset lookup scans all loaded objects, a set each new clone adds to, and a
+        // scan that finds nothing has nothing to cache, so every NPC paid for full scans that grew with the NPCs
+        // before it. Inside a lookup batch the first result, "none found" included, is reused until the batch ends.
         private static int _lookupBatchDepth;
         private static bool _batchMovementResolved;
         private static S1NPCFramework.Movement? _batchMovement;
-        private static bool _batchDialogueResolved;
-        private static S1Dialogue.DialogueDatabase? _batchDialogue;
 
         internal static void BeginLookupBatch() => _lookupBatchDepth++;
 
@@ -62,8 +59,6 @@ namespace S1API.Internal.Entities
 
             _batchMovementResolved = false;
             _batchMovement = null;
-            _batchDialogueResolved = false;
-            _batchDialogue = null;
         }
 
         internal static void AssignNewData(
@@ -133,11 +128,14 @@ namespace S1API.Internal.Entities
                 S1NPCFramework.BasicInfo basicInfo = data.BasicInfo;
                 if (!string.IsNullOrWhiteSpace(id))
                     basicInfo.ID = id;
-                if (!string.IsNullOrWhiteSpace(firstName))
-                    basicInfo.FirstName = firstName;
 
-                basicInfo.HasLastName = !string.IsNullOrWhiteSpace(lastName);
-                basicInfo.LastName = basicInfo.HasLastName ? lastName : string.Empty;
+                // Game 0.4.8 replaced BasicInfo.FirstName/LastName with LocalizedString-backed
+                // properties (LocalizedFirstName/LocalizedLastName) whose plain-string form is
+                // derived, and made HasLastName read-only. A LocalizedString cannot hold a literal,
+                // so the writable plain strings are the NPC component's own.
+                if (!string.IsNullOrWhiteSpace(firstName))
+                    npc.FirstName = firstName;
+                npc.LastName = lastName ?? string.Empty;
             });
         }
 
@@ -145,20 +143,22 @@ namespace S1API.Internal.Entities
             GetCurrentData(npc)?.BasicInfo?.ID ?? string.Empty;
 
         internal static string GetFirstName(S1NPCs.NPC npc) =>
-            GetCurrentData(npc)?.BasicInfo?.FirstName ?? string.Empty;
+            npc.FirstName ?? string.Empty;
 
         internal static string GetLastName(S1NPCs.NPC npc) =>
-            GetCurrentData(npc)?.BasicInfo?.LastName ?? string.Empty;
+            npc.LastName ?? string.Empty;
 
-        internal static bool ApplyFirstName(S1NPCs.NPC npc, string firstName) =>
-            ApplyToData(npc, data => data.BasicInfo.FirstName = firstName ?? string.Empty);
+        internal static bool ApplyFirstName(S1NPCs.NPC npc, string firstName)
+        {
+            npc.FirstName = firstName ?? string.Empty;
+            return true;
+        }
 
-        internal static bool ApplyLastName(S1NPCs.NPC npc, string lastName) =>
-            ApplyToData(npc, data =>
-            {
-                data.BasicInfo.HasLastName = !string.IsNullOrWhiteSpace(lastName);
-                data.BasicInfo.LastName = data.BasicInfo.HasLastName ? lastName : string.Empty;
-            });
+        internal static bool ApplyLastName(S1NPCs.NPC npc, string lastName)
+        {
+            npc.LastName = lastName ?? string.Empty;
+            return true;
+        }
 
         internal static bool ApplyId(S1NPCs.NPC npc, string id) =>
             ApplyToData(npc, data => data.BasicInfo.ID = id ?? string.Empty);
@@ -324,8 +324,8 @@ namespace S1API.Internal.Entities
             dealerData.SigningFee = data.SigningFee;
             dealerData.SalesCutPercentage = data.Cut;
             dealerData.DealerType = (S1Economy.EDealerType)(int)data.DealerType;
-            if (!string.IsNullOrWhiteSpace(data.HomeName))
-                dealerData.HomeName = data.HomeName;
+            // Game 0.4.8 removed DealerNPCData.HomeName; the dealer home is resolved from the
+            // dealer's property/building at runtime, so there is no data field left to seed here.
         }
 
         private static void ApplySupplierDefaults(
@@ -334,8 +334,8 @@ namespace S1API.Internal.Entities
         {
             supplierData.MinimumDeaddropOrderLimit = data.MinimumDeaddropOrderLimit;
             supplierData.MaximumDeaddropOrderLimit = data.MaximumDeaddropOrderLimit;
-            supplierData.SupplierRecommendMessage = data.SupplierRecommendMessage;
-            supplierData.SupplierUnlockHint = data.SupplierUnlockHint;
+            supplierData._legacyRecommendMessage = data.SupplierRecommendMessage;
+            supplierData._legacyUnlockHint = data.SupplierUnlockHint;
 
 #if IL2CPPMELON
             IReadOnlyList<S1ItemFramework.StorableItemDefinition> deliveryItems =
@@ -484,6 +484,16 @@ namespace S1API.Internal.Entities
                 .Select(preset => preset?.GetValue())
                 .FirstOrDefault(value => value != null);
 
+        /// <summary>
+        /// Validates that rebuilt NPC data still carries dialogue settings.
+        /// </summary>
+        /// <remarks>
+        /// Game 0.4.8 replaced the per-NPC <c>DialogueDatabase</c> asset with Unity Localization tables
+        /// (<c>NPCData.Dialogue.PresetCommonDialogue</c> / <c>CustomCommonDialogueTable</c>). A prefab
+        /// cloned from a vanilla NPC always carries those settings, and a <c>StringTable</c> cannot be
+        /// synthesised at runtime (<c>TableCollectionName</c> is read-only, no registration hook exists),
+        /// so there is nothing left to assign here - only settings to verify.
+        /// </remarks>
         private static void EnsureDialogueDatabase(
             S1NPCFramework.NPCData data,
             S1NPCs.NPC? sourceNpc = null)
@@ -491,59 +501,13 @@ namespace S1API.Internal.Entities
             if (data.Dialogue == null)
                 throw new InvalidOperationException("The beta NPC data has no dialogue settings.");
 
-            if (data.Dialogue.DialogueDatabase != null)
-                return;
-
-            S1NPCFramework.NPCData? sourceData = GetOriginalData(sourceNpc) ?? GetCurrentData(sourceNpc);
-            bool sourceIsEmployee = sourceNpc is S1Employees.Employee;
-            if (ShouldReuseSourceDialogueDatabase(sourceIsEmployee)
-                && sourceData?.Dialogue?.DialogueDatabase != null)
-            {
-                data.Dialogue.DialogueDatabase = sourceData.Dialogue.DialogueDatabase;
-            }
-
-            if (data.Dialogue.DialogueDatabase == null)
-            {
-                S1Dialogue.DialogueManager manager =
-                    S1DevUtilities.Singleton<S1Dialogue.DialogueManager>.Instance;
-                if (manager != null)
-                    data.Dialogue.DialogueDatabase = manager.DefaultDialogueDatabase;
-            }
-
-            if (data.Dialogue.DialogueDatabase == null)
-                data.Dialogue.DialogueDatabase = FirstLoadedDialogueDatabase();
-
-            if (data.Dialogue.DialogueDatabase == null)
-                throw new InvalidOperationException("No dialogue database is loaded for the custom NPC.");
-
-            if (sourceIsEmployee)
+            if (data.Dialogue.CustomCommonDialogueTable == null
+                && data.Dialogue.CommonDialogueMode == S1NPCFramework.Dialogue.ECommonDialogueMode.Custom)
             {
                 Logger.Debug(
-                    $"[S1API][BaseEmployeeFallback][Dialogue] Rebased employee source dialogue " +
-                    $"'{sourceData?.Dialogue?.DialogueDatabase?.name ?? "<null>"}' to " +
-                    $"'{data.Dialogue.DialogueDatabase.name}' for the replacement NPC data.");
+                    "[S1API][Dialogue] NPC data is in Custom dialogue mode with no "
+                    + "CustomCommonDialogueTable; custom keyed lines will not resolve for this NPC.");
             }
-        }
-
-        private static S1Dialogue.DialogueDatabase? FirstLoadedDialogueDatabase()
-        {
-            if (_lookupBatchDepth > 0 && _batchDialogueResolved)
-            {
-                if (ReferenceEquals(_batchDialogue, null))
-                    return null;
-                if (_batchDialogue != null)
-                    return _batchDialogue;
-            }
-
-            S1Dialogue.DialogueDatabase[] databases =
-                Resources.FindObjectsOfTypeAll<S1Dialogue.DialogueDatabase>();
-            S1Dialogue.DialogueDatabase? found = databases.Length > 0 ? databases[0] : null;
-            if (_lookupBatchDepth > 0)
-            {
-                _batchDialogue = found;
-                _batchDialogueResolved = true;
-            }
-            return found;
         }
 
         /// <summary>
@@ -553,136 +517,23 @@ namespace S1API.Internal.Entities
         /// </summary>
         internal static bool ShouldReuseSourceDialogueDatabase(bool sourceIsEmployee) => !sourceIsEmployee;
 
+        /// <summary>
+        /// Validates that rebuilt supplier data still carries dialogue settings.
+        /// </summary>
+        /// <remarks>
+        /// Game 0.4.8 supplies supplier dialogue through the <c>Supplier</c> dialogue-table archetype, which
+        /// the cloned prefab already references. There is no runtime-cloneable database left to repair, so
+        /// this only enforces the caller's requirement that settings exist.
+        /// </remarks>
         private static void EnsureSupplierDialogueDatabase(
             S1NPCFramework.NPCData data,
             bool required)
         {
-            var dialogue = data.Dialogue;
-            if (dialogue == null)
-            {
-                if (required)
-                    throw new InvalidOperationException("The beta supplier NPC data has no dialogue settings.");
-
-                return;
-            }
-
-            S1Dialogue.DialogueDatabase? current = dialogue.DialogueDatabase;
-            if (current != null
-                && current.name.StartsWith("S1API_SupplierDialogue_", StringComparison.Ordinal)
-                && HasRequiredSupplierDialogue(current))
-            {
-                return;
-            }
-
-            S1Dialogue.DialogueDatabase? donor = Resources
-                .FindObjectsOfTypeAll<S1Dialogue.DialogueDatabase>()
-                .Where(HasRequiredSupplierDialogue)
-                .OrderBy(database => database.name, StringComparer.Ordinal)
-                .FirstOrDefault();
-
-            if (donor == null)
-            {
-                if (required)
-                {
-                    throw new InvalidOperationException(
-                        "No loaded supplier dialogue database contains the native supplier meeting entries.");
-                }
-
-                return;
-            }
-
-            S1Dialogue.DialogueDatabase clone = UnityEngine.Object.Instantiate(donor);
-            clone.name = "S1API_SupplierDialogue_" + donor.name;
-            clone.hideFlags = HideFlags.DontUnloadUnusedAsset;
-            ApplyGenericSupplierDialogue(clone);
-            dialogue.DialogueDatabase = clone;
-        }
-
-        private static bool HasRequiredSupplierDialogue(S1Dialogue.DialogueDatabase database)
-        {
-            if (database?.GenericEntries == null)
-                return false;
-
-            var requiredKeys = new HashSet<string>(StringComparer.Ordinal)
-            {
-                "supplier_unlocked",
-                "supplier_meet_confirm",
-                "supplier_meeting_greeting",
-                "meeting_order_complete",
-                "supplier_meetings_unlocked",
-                "supplier_deliveries_unlocked"
-            };
-
-            foreach (S1Dialogue.Entry entry in database.GenericEntries)
-            {
-                if (!string.IsNullOrEmpty(entry.Key))
-                    requiredKeys.Remove(entry.Key);
-            }
-
-            return requiredKeys.Count == 0;
-        }
-
-        private static void ApplyGenericSupplierDialogue(S1Dialogue.DialogueDatabase database)
-        {
-            SetSupplierDialogueLines(
-                database,
-                "supplier_unlocked",
-                "I've heard you're looking for supplies.",
-                "Send me a message when you'd like to place an order. You can pay off the balance later.");
-            SetSupplierDialogueLines(
-                database,
-                "supplier_meet_confirm",
-                "Agreed. I'll be <LOCATION> for the next 6 hours.");
-            SetSupplierDialogueLines(
-                database,
-                "supplier_meeting_greeting",
-                "Ready to look over the supplies?");
-            SetSupplierDialogueLines(
-                database,
-                "meeting_order_complete",
-                "Good doing business with you.");
-            SetSupplierDialogueLines(
-                database,
-                "supplier_meetings_unlocked",
-                "You've proven reliable, so we can now arrange in-person meetings for larger orders.",
-                "Send me a message when you'd like to meet.");
-            SetSupplierDialogueLines(
-                database,
-                "supplier_deliveries_unlocked",
-                "I can now deliver supplies directly to your properties. Use the deliveries app to place an order.");
-        }
-
-        private static void SetSupplierDialogueLines(
-            S1Dialogue.DialogueDatabase database,
-            string key,
-            params string[] values)
-        {
-            if (database?.GenericEntries == null)
+            if (data.Dialogue != null)
                 return;
 
-            foreach (S1Dialogue.Entry entry in database.GenericEntries)
-            {
-                if (!string.Equals(entry.Key, key, StringComparison.Ordinal) || entry.Chains == null)
-                    continue;
-
-                for (int i = 0; i < entry.Chains.Length; i++)
-                {
-                    S1Dialogue.DialogueChain? chain = entry.Chains[i];
-                    if (chain == null)
-                        continue;
-
-#if IL2CPPMELON
-                    var lines = new Il2CppStringArray(values.Length);
-                    for (int lineIndex = 0; lineIndex < values.Length; lineIndex++)
-                        lines[lineIndex] = values[lineIndex];
-                    chain.Lines = lines;
-#else
-                    chain.Lines = values.ToArray();
-#endif
-                }
-
-                return;
-            }
+            if (required)
+                throw new InvalidOperationException("The beta supplier NPC data has no dialogue settings.");
         }
 
         internal static bool EnsureDealerDialogueDefaults(S1NPCs.NPC npc, bool logFailure = true)

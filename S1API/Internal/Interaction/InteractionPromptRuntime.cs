@@ -126,7 +126,7 @@ namespace S1API.Internal.Interaction
                 input == global::S1API.Interaction.InteractionPromptInput.PrimaryClick
                     ? S1Interaction.InteractableObject.EInteractionType.LeftMouse_Click
                     : S1Interaction.InteractableObject.EInteractionType.Key_Press;
-            _interactable.SetInteractionType(nativeInput);
+            _interactable.interactionType = nativeInput;
         }
 
         private void ApplyState(global::S1API.Interaction.InteractionPromptState state)

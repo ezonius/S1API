@@ -1,9 +1,11 @@
 #if (IL2CPPMELON)
 using Il2CppInterop.Runtime;
 using S1Dialogue = Il2CppScheduleOne.Dialogue;
+using S1NPCFramework = Il2CppScheduleOne.NPCs.Framework;
 using NativeAction = Il2CppSystem.Action;
 #elif MONOMELON
 using S1Dialogue = ScheduleOne.Dialogue;
+using S1NPCFramework = ScheduleOne.NPCs.Framework;
 using NativeAction = System.Action;
 #endif
 
@@ -13,7 +15,9 @@ using System.Reflection;
 using Object = UnityEngine.Object;
 using S1API.Entities.Dialogue;
 using S1API.Internal.Abstraction;
+using S1API.Internal.Entities;
 using S1API.Internal.Utils;
+using S1API.Logging;
 
 namespace S1API.Entities
 {
@@ -220,7 +224,9 @@ namespace S1API.Entities
                 return;
             }
             EnsureHandler();
-            Handler?.PlayReaction(key, durationSeconds, network);
+            // Game 0.4.8 removed DialogueHandler.PlayReaction; there is no direct replacement for a
+            // keyed reaction line, so this stays a documented no-op rather than guessing a subtitle path.
+            WarnOnce("PlayReaction is unavailable on game 0.4.8; reaction lines are not shown.");
         }
 
         /// <summary>
@@ -230,7 +236,8 @@ namespace S1API.Entities
         public void OverrideText(string text)
         {
             EnsureHandler();
-            Handler?.OverrideShownDialogue(text);
+            // Game 0.4.8 removed DialogueHandler.OverrideShownDialogue.
+            WarnOnce("OverrideText is unavailable on game 0.4.8; the override text is not shown.");
         }
 
         /// <summary>
@@ -238,7 +245,8 @@ namespace S1API.Entities
         /// </summary>
         public void StopOverride()
         {
-            Handler?.StopOverride();
+            // Game 0.4.8 removed DialogueHandler.StopOverride; the controller still exposes the
+            // override container teardown that StopOverride used to perform.
             Handler?.GetComponent<S1Dialogue.DialogueController>().ClearOverrideContainer();
         }
 
@@ -310,173 +318,127 @@ namespace S1API.Entities
             || _conversationStartCallbacks.HasCallbacks
             || _dialogueEndedCallbacks.HasCallbacks;
 
-        /// <summary>
-        /// INTERNAL: Rebuilds runtime modules on the handler to match a new database.
-        /// Mirrors the logic in DialogueHandler.Awake for initializing modules.
-        /// </summary>
-        internal void RebuildRuntimeModules(S1Dialogue.DialogueDatabase db)
+        private static readonly Log Logger = new Log("NPCDialogue");
+
+        private static readonly System.Collections.Generic.HashSet<string> WarnedOnce =
+            new System.Collections.Generic.HashSet<string>();
+
+        private static void WarnOnce(string message)
         {
-            if (Handler == null || db == null)
-                return;
-
-            // Bind database first so internal refs are valid
-            try { db.Initialize(Handler); } catch { }
-
-            EnsureRuntimeModulesList();
-
-            // Reset and rebuild from DB
-            var runtimeModules = GetRuntimeModules();
-            try { runtimeModules?.Clear(); } catch { }
-
-            // Remove any DialogueModule components attached locally (these are typically the generic module)
-            var localModules = Handler.gameObject.GetComponents<S1Dialogue.DialogueModule>();
-            for (int i = 0; i < localModules.Length; i++)
-                Object.Destroy(localModules[i]);
-
-            // Create a fresh Generic module on the NPC and seed with database GenericEntries
-            var generic = Handler.gameObject.AddComponent<S1Dialogue.DialogueModule>();
-            generic.ModuleType = S1Dialogue.EDialogueModule.Generic;
-            generic.Entries = db.GenericEntries;
-            runtimeModules?.Add(generic);
-
-            // Append database-provided modules (scene/prefab modules)
-            if (db.Modules != null)
-            {
-                for (int i = 0; i < db.Modules.Count; i++)
-                {
-                    try { runtimeModules?.Add(db.Modules[i]); } catch { }
-                }
-            }
+            if (WarnedOnce.Add(message))
+                Logger.Warning(message);
         }
 
         /// <summary>
-        /// Builds a dialogue database at runtime from string data and installs it on this NPC.
+        /// Builds keyed dialogue lines at runtime and writes them into this NPC's own dialogue table.
         /// Does not require asset bundles.
         /// </summary>
+        /// <remarks>
+        /// Game 0.4.8 deleted <c>DialogueDatabase</c>, <c>DialogueModule</c>, <c>Entry</c> and
+        /// <c>DialogueChain</c>. Lines now live in a Unity Localization <c>StringTable</c> reached through
+        /// <c>NPCData.Dialogue.CustomCommonDialogueTable</c>, keyed flat and with alternative lines expressed
+        /// as variant keys (<c>key</c>, <c>key_1</c>, ...) via <c>DialogueTableValidator.MakeVariantKey</c>.
+        /// <para>
+        /// A <c>StringTable</c> cannot be created or registered at runtime - <c>TableCollectionName</c> is
+        /// read-only and <c>LocalizedDatabase</c> exposes no registration hook - so lines can only be written
+        /// into a table the NPC already references. When this NPC has no <c>CustomCommonDialogueTable</c> the
+        /// call logs a warning and does nothing, rather than mutating a table shared with vanilla NPCs.
+        /// The module name in <see cref="DialogueDatabaseBuilder.WithModuleEntry"/> is diagnostic only; the
+        /// game resolves dialogue by flat key since 0.4.8.
+        /// </para>
+        /// </remarks>
         public void BuildAndSetDatabase(Action<DialogueDatabaseBuilder> configure)
         {
             if (configure == null)
                 return;
+
             var builder = new DialogueDatabaseBuilder();
             configure(builder);
             var built = builder.BuildInternal();
+            if (built.Entries.Count == 0)
+                return;
 
             EnsureHandler();
             if (Handler == null)
                 return;
 
-            // If a database already exists, append rather than replace
-            if (Handler.Database != null)
+            UnityEngine.Localization.Tables.StringTable? table = ResolveCustomDialogueTable(out string? reason);
+            if (table == null)
             {
-                AppendIntoExistingDatabase(Handler.Database, built.Database);
-                AppendRuntimeModulesFromDatabase(built.Database);
-            }
-            else
-            {
-                // Assign database and build modules for first time
-                ReflectionUtils.TrySetFieldOrProperty(Handler, "Database", built.Database);
-                RebuildRuntimeModules(built.Database);
-            }
-
-            // Attach module components with provided names and entries
-            if (built.ModuleSpecs != null)
-            {
-                foreach (var spec in built.ModuleSpecs)
-                {
-                    var mod = Handler.gameObject.AddComponent<S1Dialogue.DialogueModule>();
-                    // Try to map a known enum name; fallback keeps as custom
-                    if (System.Enum.TryParse(spec.ModuleName, true, out S1Dialogue.EDialogueModule moduleType))
-                        mod.ModuleType = moduleType;
-                    mod.Entries = ToIl2CppEntryList(spec.Entries);
-                    EnsureRuntimeModulesList();
-                    try { GetRuntimeModules()?.Add(mod); } catch { }
-                }
-            }
-
-            // Ensure database bound to handler after changes
-            try { (Handler.Database ?? built.Database)?.Initialize(Handler); } catch { }
-        }
-
-        private void EnsureRuntimeModulesList()
-        {
-            try
-            {
-                if (GetRuntimeModules() == null)
-                {
-#if IL2CPPMELON
-                    ReflectionUtils.TrySetFieldOrProperty(Handler, "RuntimeModules", new Il2CppSystem.Collections.Generic.List<S1Dialogue.DialogueModule>());
-#else
-                    runtimeModulesProperty?.SetValue(Handler, new List<S1Dialogue.DialogueModule>());
-#endif
-                }
-            }
-            catch { }
-        }
-
-        private void AppendIntoExistingDatabase(S1Dialogue.DialogueDatabase target, S1Dialogue.DialogueDatabase source)
-        {
-            if (target == null || source == null)
+                Logger.Warning(
+                    $"BuildAndSetDatabase skipped for '{NPC.ID}': {reason}. Under game 0.4.8 custom "
+                    + "dialogue lines can only be written into a LocalizedStringTable the NPC already "
+                    + "references; set NPCData.Dialogue.CustomCommonDialogueTable (with CommonDialogueMode = "
+                    + "Custom) to enable this.");
                 return;
+            }
 
-            // Append generic entries
-            try
+            int written = 0;
+            for (int i = 0; i < built.Entries.Count; i++)
             {
-                if (source.GenericEntries != null)
+                var entry = built.Entries[i];
+                if (string.IsNullOrEmpty(entry.Key) || entry.Lines == null)
+                    continue;
+
+                for (int lineIndex = 0; lineIndex < entry.Lines.Length; lineIndex++)
                 {
-                    for (int i = 0; i < source.GenericEntries.Count; i++)
-                        target.GenericEntries.Add(source.GenericEntries[i]);
+                    string lineKey = lineIndex == 0
+                        ? entry.Key
+                        : S1Dialogue.DialogueTableValidator.MakeVariantKey(entry.Key, lineIndex);
+                    table.AddEntry(lineKey, entry.Lines[lineIndex] ?? string.Empty);
+                    written++;
                 }
             }
-            catch { }
 
-            // Append modules
-            try
-            {
-                if (source.Modules != null)
-                {
-                    // Ensure target modules exists
-                    if (target.Modules == null)
-                    {
-#if IL2CPPMELON
-                        target.Modules = new Il2CppSystem.Collections.Generic.List<S1Dialogue.DialogueModule>();
-#else
-                        target.Modules = new System.Collections.Generic.List<S1Dialogue.DialogueModule>();
-#endif
-                    }
-                    for (int i = 0; i < source.Modules.Count; i++)
-                        target.Modules.Add(source.Modules[i]);
-                }
-            }
-            catch { }
-
-            try { target.Initialize(Handler); } catch { }
+            Logger.Debug($"BuildAndSetDatabase wrote {written} line(s) for '{NPC.ID}'.");
         }
 
-        private void AppendRuntimeModulesFromDatabase(S1Dialogue.DialogueDatabase db)
+        /// <summary>
+        /// INTERNAL: Resolves the <c>StringTable</c> that custom keyed lines are written into.
+        /// </summary>
+        private UnityEngine.Localization.Tables.StringTable? ResolveCustomDialogueTable(out string? reason)
         {
-            if (Handler == null || db == null)
-                return;
-            EnsureRuntimeModulesList();
-            var runtimeModules = GetRuntimeModules();
+            reason = null;
+
             try
             {
-                // Add a Generic module if DB has generic entries
-                if (db.GenericEntries != null && db.GenericEntries.Count > 0)
+                S1NPCFramework.BaseNPCDataObject? dataObject = NPCDataAccess.GetDataObject(NPC.S1NPC);
+                S1NPCFramework.NPCData? data = dataObject?.GetRuntimeData();
+                S1NPCFramework.Dialogue? dialogue = data?.Dialogue;
+                if (dialogue == null)
                 {
-                    var generic = Handler.gameObject.AddComponent<S1Dialogue.DialogueModule>();
-                    generic.ModuleType = S1Dialogue.EDialogueModule.Generic;
-                    generic.Entries = db.GenericEntries;
-                    runtimeModules?.Add(generic);
+                    reason = "the NPC has no framework dialogue data";
+                    return null;
                 }
-            }
-            catch { }
 
-            if (db.Modules != null)
-            {
-                for (int i = 0; i < db.Modules.Count; i++)
+                var localizedTable = dialogue.CustomCommonDialogueTable;
+                if (localizedTable == null)
                 {
-                    try { runtimeModules?.Add(db.Modules[i]); } catch { }
+                    reason =
+                        $"CommonDialogueMode is {dialogue.CommonDialogueMode} and "
+                        + "CustomCommonDialogueTable is null";
+                    return null;
                 }
+
+                if (dialogue.CommonDialogueMode != S1NPCFramework.Dialogue.ECommonDialogueMode.Custom)
+                    dialogue.CommonDialogueMode = S1NPCFramework.Dialogue.ECommonDialogueMode.Custom;
+
+                var table = localizedTable.GetTable();
+                if (table == null)
+                {
+                    reason = "the custom dialogue table has no loaded StringTable for the active locale";
+                    return null;
+                }
+
+                // Add the table to the handler's live lookup so the lines resolve without a re-init.
+                try { Handler?._runtimeDialogueCollection?.AddTable(localizedTable); } catch { }
+
+                return table;
+            }
+            catch (Exception ex)
+            {
+                reason = ex.Message;
+                return null;
             }
         }
 
@@ -697,7 +659,7 @@ namespace S1API.Entities
 
 #if MONOMELON
         private FieldInfo dialogueContainersField = typeof(S1Dialogue.DialogueHandler).GetField("dialogueContainers", BindingFlags.NonPublic | BindingFlags.Instance);
-        private PropertyInfo runtimeModulesProperty = typeof(S1Dialogue.DialogueHandler).GetProperty("runtimeModules", BindingFlags.NonPublic | BindingFlags.Instance);
+        private PropertyInfo dialogueContainersField = typeof(S1Dialogue.DialogueHandler).GetField("dialogueContainers", BindingFlags.NonPublic | BindingFlags.Instance);
 #else
         // In IL2CPP, dialogueContainers is a property, not a field
 #endif
@@ -707,28 +669,6 @@ namespace S1API.Entities
         private readonly NPCDialogueCallbackRegistry _dialogueEndedCallbacks = new NPCDialogueCallbackRegistry();
         private S1Dialogue.DialogueHandler? _hookedHandler;
         private NativeAction? _nativeDialogueEndedDispatcher;
-
-#if IL2CPPMELON
-        private Il2CppSystem.Collections.Generic.List<S1Dialogue.DialogueModule>? GetRuntimeModules()
-        {
-            var handler = Handler;
-            if (handler == null)
-                return null;
-
-            return ReflectionUtils.TryGetFieldOrProperty(handler, "RuntimeModules") as Il2CppSystem.Collections.Generic.List<S1Dialogue.DialogueModule>
-                ?? ReflectionUtils.TryGetFieldOrProperty(handler, "runtimeModules") as Il2CppSystem.Collections.Generic.List<S1Dialogue.DialogueModule>;
-        }
-#else
-        private List<S1Dialogue.DialogueModule>? GetRuntimeModules()
-        {
-            var handler = Handler;
-            if (handler == null)
-                return null;
-
-            return ReflectionUtils.TryGetFieldOrProperty(handler, "runtimeModules") as List<S1Dialogue.DialogueModule>
-                ?? ReflectionUtils.TryGetFieldOrProperty(handler, "RuntimeModules") as List<S1Dialogue.DialogueModule>;
-        }
-#endif
 
         private bool StartDialogueCompat(string containerName, bool enableBehaviour = true, string entryNodeLabel = "ENTRY")
         {
@@ -748,21 +688,5 @@ namespace S1API.Entities
             return true;
         }
 
-#if IL2CPPMELON
-        private static Il2CppSystem.Collections.Generic.List<S1Dialogue.Entry> ToIl2CppEntryList(System.Collections.Generic.List<S1Dialogue.Entry> source)
-        {
-            var list = new Il2CppSystem.Collections.Generic.List<S1Dialogue.Entry>();
-            if (source == null)
-                return list;
-            for (int i = 0; i < source.Count; i++)
-                list.Add(source[i]);
-            return list;
-        }
-#else
-        private static System.Collections.Generic.List<S1Dialogue.Entry> ToIl2CppEntryList(System.Collections.Generic.List<S1Dialogue.Entry> source)
-        {
-            return source;
-        }
-#endif
     }
 }

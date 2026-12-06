@@ -20,7 +20,7 @@ namespace S1API.Internal.Properties
 {
     /// <summary>
     /// INTERNAL: Tracks mod-created effects so they can be (re)applied to the game each load.
-    /// Effects are injected into <c>PropertyUtility</c> (both its list and its ID lookup) and given a position
+    /// Effects are injected into <c>ProductManager._allEffects</c> and given a position
     /// on each relevant per-drug MixerMap so they survive being mixed again without crashing the game.
     /// </summary>
     internal static class CustomEffectRegistry
@@ -130,71 +130,86 @@ namespace S1API.Internal.Properties
 
         private static void Apply(Entry entry)
         {
-            EnsureInPropertyUtility(entry);
+            EnsureInEffectRegistry(entry);
             EnsureInMixMaps(entry);
         }
 
-        private static void EnsureInPropertyUtility(Entry entry)
+        private static void EnsureInEffectRegistry(Entry entry)
         {
             if (entry?.S1Effect == null || string.IsNullOrWhiteSpace(entry.S1Effect.ID))
                 return;
 
             try
             {
-                var propertyUtility = S1Product.PropertyUtility.Instance;
-                if (propertyUtility == null)
-                    return;
-
-                var allProperties = propertyUtility.AllProperties;
-                if (allProperties == null)
+                // Game 0.4.8 removed the PropertyUtility singleton (AllProperties + PropertiesDict).
+                // All effects now live in ProductManager._allEffects and are resolved straight out of
+                // that array by ProductManager.GetEffectsFromIDs, so appending is enough and there is
+                // no separate ID dictionary left to keep in sync.
+                var productManager = S1Product.ProductManager.Instance;
+                if (productManager == null)
                     return;
 
                 var effect = entry.S1Effect;
 
-                // Always keep the ID lookup consistent with the list; the game's GetProperties(List<string>)
-                // reads the list to test membership and then indexes the dictionary, so both must contain the ID.
-                var inDictionary = EnsureInPropertiesDict(propertyUtility, effect);
+#if IL2CPPMELON
+                var allEffects = productManager._allEffects;
+                if (allEffects == null)
+                    return;
 
-                var inList = false;
-                for (int i = 0; i < allProperties.Count; i++)
+                if (ContainsEffectId(allEffects, effect))
+                    return;
+
+                var grown =
+                    new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<S1Properties.Effect>(
+                        allEffects.Length + 1);
+                for (int i = 0; i < allEffects.Length; i++)
+                    grown[i] = allEffects[i];
+                grown[allEffects.Length] = effect;
+
+                productManager._allEffects = grown;
+#else
+                if (ReflectionUtils.TryGetFieldOrProperty(productManager, "_allEffects")
+                    is not S1Properties.Effect[] allEffects)
                 {
-                    var existing = allProperties[i];
-                    if (existing != null &&
-                        string.Equals(existing.ID, effect.ID, StringComparison.OrdinalIgnoreCase))
-                    {
-                        inList = true;
-                        break;
-                    }
+                    Logger.Warning(
+                        "Could not read ProductManager._allEffects; custom effect IDs will not resolve.");
+                    return;
                 }
 
-                if (!inList && inDictionary)
-                    allProperties.Add(effect);
+                if (ContainsEffectId(allEffects, effect))
+                    return;
+
+                var grown = new S1Properties.Effect[allEffects.Length + 1];
+                Array.Copy(allEffects, grown, allEffects.Length);
+                grown[allEffects.Length] = effect;
+
+                ReflectionUtils.TrySetFieldOrProperty(productManager, "_allEffects", grown);
+#endif
             }
             catch (Exception ex)
             {
-                Logger.Error($"Failed to add custom effect '{entry.S1Effect?.ID}' to PropertyUtility: {ex}");
+                Logger.Error(
+                    $"Failed to add custom effect '{entry.S1Effect?.ID}' to ProductManager._allEffects: {ex}");
             }
         }
 
-        private static bool EnsureInPropertiesDict(S1Product.PropertyUtility propertyUtility, S1Properties.Effect effect)
-        {
 #if IL2CPPMELON
-            var dict = propertyUtility.PropertiesDict;
-            if (dict == null)
-                return false;
-            if (!dict.ContainsKey(effect.ID))
-                dict.Add(effect.ID, effect);
-            return true;
+        private static bool ContainsEffectId(
+            Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<S1Properties.Effect> allEffects,
+            S1Properties.Effect effect)
 #else
-            var dictObject = ReflectionUtils.TryGetFieldOrProperty(propertyUtility, "PropertiesDict");
-            if (dictObject is System.Collections.Generic.Dictionary<string, S1Properties.Effect> dict)
-            {
-                if (!dict.ContainsKey(effect.ID))
-                    dict.Add(effect.ID, effect);
-                return true;
-            }
-            return false;
+        private static bool ContainsEffectId(S1Properties.Effect[] allEffects, S1Properties.Effect effect)
 #endif
+        {
+            for (int i = 0; i < allEffects.Length; i++)
+            {
+                var existing = allEffects[i];
+                if (existing != null &&
+                    string.Equals(existing.ID, effect.ID, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
         }
 
         private static void EnsureInMixMaps(Entry entry)

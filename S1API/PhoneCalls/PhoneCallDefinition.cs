@@ -117,7 +117,7 @@ namespace S1API.PhoneCalls
         {
             S1ScriptableObjects.PhoneCallData.Stage originalStage = new S1ScriptableObjects.PhoneCallData.Stage
             {
-                Text = text
+                _text = text
             };
             S1PhoneCallData.Stages = S1PhoneCallData.Stages.AddItemToArray(originalStage);
 

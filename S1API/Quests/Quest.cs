@@ -1,4 +1,4 @@
-﻿#if (IL2CPPMELON)
+#if (IL2CPPMELON)
 using S1Quests = Il2CppScheduleOne.Quests;
 using S1Dev = Il2CppScheduleOne.DevUtilities;
 using S1Map = Il2CppScheduleOne.Map;
@@ -74,7 +74,7 @@ namespace S1API.Quests
         [SaveableField("QuestData")]
         private readonly QuestData _questData;
 
-        internal string? SaveFolder => S1Quest.SaveFolderName;
+        internal string? SaveFolder => S1Quest.StaticGUID;
         /// <summary>
         /// Optional icon sprite to display for the quest.
         /// Override to use a custom icon loaded at runtime (e.g., from a file).
@@ -180,7 +180,11 @@ namespace S1API.Quests
             base.CreateInternal();
 
             // Initialize the quest
-            S1Quest.InitializeQuest(Title, Description, Array.Empty<S1Data.QuestEntryData>(), S1Quest?.StaticGUID);
+            // Game 0.4.8 reduced InitializeQuest to a single argument; title/description are now
+            // plain settable properties and the GUID is carried by StaticGUID.
+            S1Quest.title = Title;
+            S1Quest.Description = Description;
+            S1Quest.InitializeQuest(S1Quest.StaticGUID);
 
             if (AutoBegin)
                 S1Quest?.Begin();
@@ -188,7 +192,7 @@ namespace S1API.Quests
 
         internal override void SaveInternal(string folderPath, ref List<string> extraSaveables)
         {
-            string questDataPath = Path.Combine(folderPath, S1Quest.SaveFolderName);
+            string questDataPath = Path.Combine(folderPath, S1Quest.StaticGUID);
             if (!Directory.Exists(questDataPath))
                 Directory.CreateDirectory(questDataPath);
 

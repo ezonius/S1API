@@ -19,10 +19,16 @@ namespace S1API.Internal.Patches
 {
     /// <summary>
     /// INTERNAL: Safety net so a mod-created effect is never lost when the game resolves effects by ID.
-    /// <c>PropertyUtility.GetProperties(List&lt;string&gt;)</c> silently drops any ID it cannot find in its lookup;
-    /// this recovers custom effects from the mixing maps and the mixing-ingredient list, which our registry
-    /// always populates, so a custom effect survives even if a load-order edge case leaves it out of the lookup.
+    /// The native resolver silently drops any ID it cannot find in its lookup; this recovers custom effects
+    /// from the mixing maps and the mixing-ingredient list, which our registry always populates, so a custom
+    /// effect survives even if a load-order edge case leaves it out of the lookup.
     /// </summary>
+    /// <remarks>
+    /// Game 0.4.8 removed <c>ScheduleOne.Product.PropertyUtility</c> (and with it
+    /// <c>PropertyUtility.GetProperties(List&lt;string&gt;)</c>). Effect ID resolution now lives on
+    /// <c>ProductManager.GetEffectsFromIDs(List&lt;string&gt;)</c>. The target is resolved by name so that a
+    /// further rename degrades to a logged skip instead of failing HarmonyInit for every patch class.
+    /// </remarks>
     [HarmonyPatch]
     internal static class PropertyUtilityPatches
     {
@@ -38,16 +44,18 @@ namespace S1API.Internal.Patches
 
         private static MethodBase? TargetMethod()
         {
-            // The GetProperties(List<string>) overload, distinguished from GetProperties(int tier).
-            return typeof(S1Product.PropertyUtility)
-                .GetMethods(BindingFlags.Instance | BindingFlags.Public)
-                .FirstOrDefault(method => method.Name == "GetProperties"
-                    && method.GetParameters().Length == 1
-                    && method.GetParameters()[0].ParameterType != typeof(int));
+            // 0.4.8: PropertyUtility.GetProperties(List<string>) -> ProductManager.GetEffectsFromIDs(List<string>).
+            return AccessTools.DeclaredMethod(
+                typeof(S1Product.ProductManager),
+                "GetEffectsFromIDs",
+                new[] { typeof(StringList) });
         }
 
+        [HarmonyPrepare]
+        private static bool Prepare() => TargetMethod() != null;
+
         [HarmonyPostfix]
-        private static void GetProperties_Postfix(StringList __0, EffectList __result)
+        private static void GetEffectsFromIDs_Postfix(StringList __0, EffectList __result)
         {
             try
             {

@@ -3452,8 +3452,7 @@ namespace S1API.Entities
                 new S1Messaging.Message(
                     message,
                     S1Messaging.Message.ESenderType.Other,
-                    true,
-                    UnityEngine.Random.Range(int.MinValue, int.MaxValue)),
+                    true),
                 notify: true,
                 network: effectiveNetwork);
             if (responses == null || responses.Length == 0)
@@ -3634,7 +3633,7 @@ namespace S1API.Entities
             {
                 foreach (S1Messaging.Response s1Response in S1NPC.MSGConversation.currentResponses)
                 {
-                    Response response = new Response(s1Response) { Label = s1Response.label, Text = s1Response.text };
+                    Response response = new Response(s1Response) { Label = s1Response._label, Text = s1Response.GetText(new S1Messaging.ResolverContext()) };
                     Responses.Add(response);
                     OnResponseLoaded(response);
                 }

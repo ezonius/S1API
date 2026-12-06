@@ -19,14 +19,17 @@ namespace S1API.Internal.Patches
     {
         private static readonly Log Logger = new Log("ProductManagerUiPatches");
 
+        // Game 0.4.8 removed ScheduleOne.Product.PropertyUtility, which used to hold DrugTypeDatas and
+        // AllProperties. Both now live on ProductManager (_drugTypeInfos / _allEffects), so this is the
+        // point at which native product-kind metadata has to be (re)applied.
         [HarmonyPatch(
-            typeof(S1Product.PropertyUtility),
+            typeof(S1Product.ProductManager),
             "Awake")]
         [HarmonyPostfix]
-        private static void PropertyUtilityAwakePostfix()
+        private static void ProductManagerAwakePostfix()
         {
             ProductKindMetadataRegistrationRegistry.ApplyAll(
-                "PropertyUtility.Awake");
+                "ProductManager.Awake");
         }
 
         [HarmonyPatch(

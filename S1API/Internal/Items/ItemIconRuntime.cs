@@ -25,7 +25,7 @@ namespace S1API.Internal.Items
             S1ItemFramework.ItemDefinition definition,
             Sprite icon)
         {
-            definition.Icon = icon;
+            definition._icon = icon;
             StoredItemPlaceholder.RefreshIcon(definition, icon);
             RefreshVisibleUis(definition);
         }

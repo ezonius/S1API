@@ -36,9 +36,14 @@ namespace S1API.Internal.Patches
         private static bool _allowGameClose;
 
         /// <summary>
-        /// Patch GetLoadStatusText to describe the rendered-icon work still pending.
+        /// Patch the loading-screen status text to describe the rendered-icon work still pending.
         /// </summary>
-        [HarmonyPatch(typeof(S1Persistence.LoadManager), "GetLoadStatusText")]
+        /// <remarks>
+        /// Game 0.4.8 moved this from <c>LoadManager.GetLoadStatusText()</c> (parameterless) to
+        /// <c>LoadingScreen.GetLoadStatusText(ELoadStatus)</c>. The status argument is intentionally
+        /// omitted from the postfix signature: we only ever overwrite the rendered text.
+        /// </remarks>
+        [HarmonyPatch(typeof(S1UI.LoadingScreen), "GetLoadStatusText")]
         [HarmonyPostfix]
         private static void GetLoadStatusText_Postfix(ref string __result)
         {
@@ -135,8 +140,8 @@ namespace S1API.Internal.Patches
                 if (!string.Equals(sceneName, "Main", StringComparison.OrdinalIgnoreCase))
                     return false;
                 
-                return loadManager.LoadStatus == S1Persistence.LoadManager.ELoadStatus.None ||
-                       loadManager.LoadStatus == S1Persistence.LoadManager.ELoadStatus.LoadingData;
+                return loadManager.LoadStatus == S1Persistence.ELoadStatus.None ||
+                       loadManager.LoadStatus == S1Persistence.ELoadStatus.LoadingData;
             }
             catch
             {

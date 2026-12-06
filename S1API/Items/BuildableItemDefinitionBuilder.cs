@@ -56,13 +56,13 @@ namespace S1API.Items
         private void CopyPropertiesFrom(S1ItemFramework.BuildableItemDefinition source)
         {
             // Basic ItemDefinition properties
-            _definition.Name = source.Name;
-            _definition.Description = source.Description;
+            _definition._legacyName = source.Name;
+            _definition._legacyDescription = source.Description;
             _definition.Category = source.Category;
             _definition.StackLimit = source.StackLimit;
             _definition.AvailableInDemo = source.AvailableInDemo;
             _definition.UsableInFilters = source.UsableInFilters;
-            _definition.Icon = source.Icon;
+            _definition._icon = source.Icon;
             _definition.legalStatus = source.legalStatus;
             _definition.PickpocketDifficultyMultiplier = source.PickpocketDifficultyMultiplier;
             _definition.CombatUtility = source.CombatUtility;
@@ -90,9 +90,9 @@ namespace S1API.Items
         /// <returns>The builder instance for fluent chaining.</returns>
         public BuildableItemDefinitionBuilder WithBasicInfo(string id, string name, string description)
         {
-            _definition.ID = id;
-            _definition.Name = name;
-            _definition.Description = description;
+            _definition._id = id;
+            _definition._legacyName = name;
+            _definition._legacyDescription = description;
 
             // Update the underlying ScriptableObject name for clarity
             if (!string.IsNullOrEmpty(name))
@@ -121,7 +121,7 @@ namespace S1API.Items
         /// <returns>The builder instance for fluent chaining.</returns>
         public BuildableItemDefinitionBuilder WithIcon(Sprite icon)
         {
-            _definition.Icon = icon;
+            _definition._icon = icon;
             return this;
         }
 

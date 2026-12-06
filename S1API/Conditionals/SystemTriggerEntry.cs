@@ -1,4 +1,4 @@
-﻿#if (IL2CPPMELON)
+#if (IL2CPPMELON)
 using S1Quests = Il2CppScheduleOne.Quests;
 using S1Variables = Il2CppScheduleOne.Variables;
 using static Il2CppScheduleOne.Quests.QuestManager;
@@ -104,7 +104,7 @@ namespace S1API.Conditions
         {
             S1Quests.QuestStateSetter questStateSetter = new S1Quests.QuestStateSetter
             {
-                QuestName = questData.S1Quest.Title,
+                QuestName = questData.S1Quest.title,
             };
 
             if (questAction.HasValue)

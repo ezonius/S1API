@@ -78,10 +78,10 @@ namespace S1API.Items
             _definition = ScriptableObject.CreateInstance<S1Clothing.ClothingDefinition>();
             
             // Copy all StorableItemDefinition properties
-            _definition.ID = source.ID;
-            _definition.Name = source.Name;
-            _definition.Description = source.Description;
-            _definition.Icon = source.Icon;
+            _definition._id = source.ID;
+            _definition._legacyName = source.Name;
+            _definition._legacyDescription = source.Description;
+            _definition._icon = source.Icon;
             _definition.StackLimit = source.StackLimit;
             _definition.BasePurchasePrice = source.BasePurchasePrice;
             _definition.ResellMultiplier = source.ResellMultiplier;
@@ -123,9 +123,9 @@ namespace S1API.Items
         /// <returns>The builder instance for fluent chaining.</returns>
         public ClothingItemDefinitionBuilder WithBasicInfo(string id, string name, string description)
         {
-            _definition.ID = id;
-            _definition.Name = name;
-            _definition.Description = description;
+            _definition._id = id;
+            _definition._legacyName = name;
+            _definition._legacyDescription = description;
             _definition.name = string.IsNullOrEmpty(name) ? id : name;
             return this;
         }
@@ -214,7 +214,7 @@ namespace S1API.Items
         /// <returns>The builder instance for fluent chaining.</returns>
         public ClothingItemDefinitionBuilder WithIcon(Sprite icon)
         {
-            _definition.Icon = icon;
+            _definition._icon = icon;
             return this;
         }
 

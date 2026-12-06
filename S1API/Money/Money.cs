@@ -82,7 +82,7 @@ namespace S1API.Money
         /// <returns>The current amount of online balance.</returns>
         public static float GetOnlineBalance()
         {
-            return Internal != null ? Internal.sync___get_value_onlineBalance() : 0f;
+            return Internal != null ? Internal.sync___get_value__onlineBalance() : 0f;
         }
 
         /// <summary>
@@ -91,8 +91,10 @@ namespace S1API.Money
         /// <param name="callback">The callback to be executed when net worth is calculated. It receives an object as its parameter.</param>
         public static void AddNetworthCalculation(System.Action<object> callback)
         {
-            if (Internal != null)
-                Internal.onNetworthCalculation += callback;
+            // Game 0.4.8 removed MoneyManager.onNetworthCalculation (net worth is now assembled from
+            // MoneyManager._networthSources via RegisterNetworthSource). There is no callback seam
+            // left to forward to, so the call is accepted and ignored to keep the public API intact.
+            WarnNetworthUnavailable();
         }
 
         /// <summary>
@@ -101,8 +103,20 @@ namespace S1API.Money
         /// <param name="callback">The callback to be removed from the networth calculation updates.</param>
         public static void RemoveNetworthCalculation(System.Action<object> callback)
         {
-            if (Internal != null)
-                Internal.onNetworthCalculation -= callback;
+            WarnNetworthUnavailable();
+        }
+
+        private static bool _networthWarningLogged;
+
+        private static void WarnNetworthUnavailable()
+        {
+            if (_networthWarningLogged)
+                return;
+
+            _networthWarningLogged = true;
+            MelonLoader.MelonLogger.Warning(
+                "[S1API] Money networth calculation callbacks are unavailable on game 0.4.8 "
+                + "(MoneyManager.onNetworthCalculation was removed).");
         }
 
         /// <summary>

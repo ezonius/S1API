@@ -41,7 +41,7 @@ namespace S1API.Items
         public string ID
         {
             get => S1ItemDefinition.ID;
-            set => S1ItemDefinition.ID = value;
+            set => S1ItemDefinition._id = value;
         }
 
         /// <summary>
@@ -50,7 +50,7 @@ namespace S1API.Items
         public string Name
         {
             get => S1ItemDefinition.Name;
-            set => S1ItemDefinition.Name = value;
+            set => S1ItemDefinition._legacyName = value;
         }
 
         /// <summary>
@@ -59,7 +59,7 @@ namespace S1API.Items
         public string Description
         {
             get => S1ItemDefinition.Description;
-            set => S1ItemDefinition.Description = value;
+            set => S1ItemDefinition._legacyDescription = value;
         }
 
         /// <summary>

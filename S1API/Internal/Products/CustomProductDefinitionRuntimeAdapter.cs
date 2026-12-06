@@ -147,7 +147,7 @@ namespace S1API.Internal.Products
             S1Product.ProductManager productManager,
             CustomProductDefinitionRegistration registration)
         {
-            var productNames = productManager.ProductNames;
+            var productNames = productManager._productNames;
             if (productNames == null)
             {
                 throw new InvalidOperationException(
@@ -176,7 +176,7 @@ namespace S1API.Internal.Products
             S1Product.ProductManager productManager)
         {
 #if IL2CPPMELON
-            NativeProductPrices? productPrices = productManager.ProductPrices;
+            NativeProductPrices? productPrices = productManager._productPrices;
 #elif MONOMELON
             if (ProductPricesField == null)
             {

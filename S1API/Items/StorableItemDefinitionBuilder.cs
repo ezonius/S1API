@@ -1,4 +1,4 @@
-﻿#if (IL2CPPMELON)
+#if (IL2CPPMELON)
 using S1ItemFramework = Il2CppScheduleOne.ItemFramework;
 using S1CoreItemFramework = Il2CppScheduleOne.Core.Items.Framework;
 using S1Levelling = Il2CppScheduleOne.Levelling;
@@ -101,9 +101,9 @@ namespace S1API.Items
         /// <returns>The builder instance for fluent chaining.</returns>
         public StorableItemDefinitionBuilder WithBasicInfo(string id, string name, string description, ItemCategory category)
         {
-            _definition.ID = id;
-            _definition.Name = name;
-            _definition.Description = description;
+            _definition._id = id;
+            _definition._legacyName = name;
+            _definition._legacyDescription = description;
             _definition.Category = (S1CoreItemFramework.EItemCategory)category;
 
             // Update the underlying ScriptableObject name for clarity in inspectors/debuggers.
@@ -137,7 +137,7 @@ namespace S1API.Items
         /// <returns>The builder instance for fluent chaining.</returns>
         public StorableItemDefinitionBuilder WithIcon(Sprite icon)
         {
-            _definition.Icon = icon;
+            _definition._icon = icon;
             return this;
         }
 
@@ -303,13 +303,13 @@ namespace S1API.Items
             if (source == null) return;
 
             // Basic ItemDefinition properties
-            _definition.Name = source.Name;
-            _definition.Description = source.Description;
+            _definition._legacyName = source.Name;
+            _definition._legacyDescription = source.Description;
             _definition.Category = source.Category;
             _definition.StackLimit = source.StackLimit;
             _definition.AvailableInDemo = source.AvailableInDemo;
             _definition.UsableInFilters = source.UsableInFilters;
-            _definition.Icon = source.Icon;
+            _definition._icon = source.Icon;
             _definition.legalStatus = source.legalStatus;
             _definition.PickpocketDifficultyMultiplier = source.PickpocketDifficultyMultiplier;
             _definition.CombatUtility = source.CombatUtility;

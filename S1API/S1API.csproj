@@ -59,6 +59,9 @@
         <Reference Include="$(Il2CppAssembliesPath)\UnityEngine.ImageConversionModule.dll" />
         <Reference Include="$(Il2CppAssembliesPath)\UnityEngine.PhysicsModule.dll" />
         <Reference Include="$(Il2CppAssembliesPath)\Unity.TextMeshPro.dll" />
+        <!-- Unity Localization (0.4.8 dialogue moved to LocalizedStringTable; also needed for
+             DrugTypeInfo._commonName). -->
+        <Reference Include="$(Il2CppAssembliesPath)\Unity.Localization.dll" />
         <Reference Include="$(Il2CppAssembliesPath)\UnityEngine.AIModule.dll" />
 
         <Reference Include="$(Il2CppAssembliesPath)\Il2CppFishNet.Runtime.dll" />
@@ -121,6 +124,9 @@
         </Reference>
         <Reference Include="Unity.TextMeshPro">
             <HintPath>$(MonoAssembliesPath)/Unity.TextMeshPro.dll</HintPath>
+        </Reference>
+        <Reference Include="Unity.Localization">
+            <HintPath>$(MonoAssembliesPath)/Unity.Localization.dll</HintPath>
         </Reference>
     </ItemGroup>
 

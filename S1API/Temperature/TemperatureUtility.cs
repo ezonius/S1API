@@ -32,7 +32,7 @@ namespace S1API.Temperature
         /// <param name="decimalPoints">The number of decimal places to display.</param>
         /// <returns>The formatted Celsius temperature.</returns>
         public static string FormatCelsiusTemperature(float celsius, int decimalPoints) =>
-            S1Temperature.TemperatureUtility.FormatCelsiusTemperature(celsius, decimalPoints);
+            S1Temperature.TemperatureUtility.FormatTemperatureWithAppropriateUnit(celsius, decimalPoints);
 
         /// <summary>
         /// Formats a Fahrenheit temperature with the game's Fahrenheit unit display.
@@ -41,7 +41,7 @@ namespace S1API.Temperature
         /// <param name="decimalPoints">The number of decimal places to display.</param>
         /// <returns>The formatted Fahrenheit temperature.</returns>
         public static string FormatFahrenheitTemperature(float fahrenheit, int decimalPoints) =>
-            S1Temperature.TemperatureUtility.FormatFahrenheitTemperature(fahrenheit, decimalPoints);
+            S1Temperature.TemperatureUtility.FormatTemperatureWithAppropriateUnit(fahrenheit, decimalPoints);
 
         /// <summary>
         /// Formats a Celsius temperature with the unit selected by the game.

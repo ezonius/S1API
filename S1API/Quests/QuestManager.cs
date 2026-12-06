@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Reflection;
 using S1API.Quests.Identifiers;
@@ -64,7 +64,7 @@ namespace S1API.Quests
         /// <returns>The quest instance, or null if not found</returns>
         public static Quest? GetQuestByName(string questName)
         {
-            return Quests.FirstOrDefault(x => x.S1Quest.Title == questName);
+            return Quests.FirstOrDefault(x => x.S1Quest.title == questName);
         }
 
         /// <summary>
@@ -84,7 +84,7 @@ namespace S1API.Quests
                 {
                     foreach (var gameQuest in gameQuests)
                     {
-                        if (gameQuest != null && gameQuest.Title == questTitle)
+                        if (gameQuest != null && gameQuest.title == questTitle)
                         {
                             return gameQuest;
                         }
@@ -97,7 +97,7 @@ namespace S1API.Quests
                     for (int i = 0; i < gameQuests.Count; i++)
                     {
                         var gameQuest = gameQuests[i];
-                        if (gameQuest != null && gameQuest.Title == questTitle)
+                        if (gameQuest != null && gameQuest.title == questTitle)
                         {
                             return gameQuest;
                         }

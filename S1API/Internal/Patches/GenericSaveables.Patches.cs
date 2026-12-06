@@ -47,10 +47,10 @@ namespace S1API.Internal.Patches
 				var saveManager = S1Persistence.SaveManager.Instance;
 				string approvedModded = "Modded";
 				string approvedFolder = Path.Combine("Modded", "Saveables");
-				if (!saveManager.ApprovedBaseLevelPaths.Contains(approvedModded))
-					saveManager.ApprovedBaseLevelPaths.Add(approvedModded);
-				if (!saveManager.ApprovedBaseLevelPaths.Contains(approvedFolder))
-					saveManager.ApprovedBaseLevelPaths.Add(approvedFolder);
+				if (!saveManager._approvedBaseLevelPaths.Contains(approvedModded))
+					saveManager._approvedBaseLevelPaths.Add(approvedModded);
+				if (!saveManager._approvedBaseLevelPaths.Contains(approvedFolder))
+					saveManager._approvedBaseLevelPaths.Add(approvedFolder);
 
 				string basePath = Path.Combine(saveFolderPath, "Modded", "Saveables");
 				Directory.CreateDirectory(basePath);

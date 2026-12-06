@@ -33,8 +33,8 @@ namespace S1API.Messaging
         /// </summary>
         public Action? OnTriggered
         {
-            get => S1Response.callback == null ? null : new Action(() => S1Response.callback.Invoke());
-            set => S1Response.callback = value;
+            get => S1Response.OnResponseChosen == null ? null : new Action(() => S1Response.OnResponseChosen.Invoke());
+            set => S1Response.OnResponseChosen = value;
         }
 
         /// <summary>
@@ -42,8 +42,8 @@ namespace S1API.Messaging
         /// </summary>
         public string Label
         {
-            get => S1Response.label;
-            set => S1Response.label = value;
+            get => S1Response._label;
+            set => S1Response._label = value;
         }
 
         /// <summary>
@@ -51,8 +51,9 @@ namespace S1API.Messaging
         /// </summary>
         public string Text
         {
-            get => S1Response.text;
-            set => S1Response.text = value;
+            get => S1Response.GetText(new S1Messaging.ResolverContext());
+            set => S1Response._text = new S1Messaging.ResolvableText(
+                new S1Messaging.ResolvableArg(S1Messaging.EResolverType.Literal, value));
         }
     }
 }

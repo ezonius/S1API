@@ -1,4 +1,4 @@
-﻿#if (IL2CPPMELON)
+#if (IL2CPPMELON)
 using S1ScriptableObjects = Il2CppScheduleOne.ScriptableObjects;
 using S1Quests = Il2CppScheduleOne.Quests;
 using S1Variables = Il2CppScheduleOne.Variables;
@@ -59,8 +59,8 @@ namespace S1API.PhoneCalls
         /// </summary>
         public string Text
         {
-            get => S1Stage.Text;
-            set => S1Stage.Text = value;
+            get => S1Stage._text;
+            set => S1Stage._text = value;
         }
 
         /// <summary>

@@ -154,13 +154,13 @@ namespace S1API.Items.Storable
             if (source == null) return;
 
             // Basic ItemDefinition properties
-            Definition.Name = source.Name;
-            Definition.Description = source.Description;
+            Definition._legacyName = source.Name;
+            Definition._legacyDescription = source.Description;
             Definition.Category = source.Category;
             Definition.StackLimit = source.StackLimit;
             Definition.AvailableInDemo = source.AvailableInDemo;
             Definition.UsableInFilters = source.UsableInFilters;
-            Definition.Icon = source.Icon;
+            Definition._icon = source.Icon;
             Definition.legalStatus = source.legalStatus;
             Definition.PickpocketDifficultyMultiplier = source.PickpocketDifficultyMultiplier;
             Definition.CombatUtility = source.CombatUtility;
@@ -211,9 +211,9 @@ namespace S1API.Items.Storable
         /// <returns>The builder instance for fluent chaining.</returns>
         public TSelf WithBasicInfo(string id, string name, string description, ItemCategory category)
         {
-            Definition.ID = id;
-            Definition.Name = name;
-            Definition.Description = description;
+            Definition._id = id;
+            Definition._legacyName = name;
+            Definition._legacyDescription = description;
             Definition.Category = (S1CoreItemFramework.EItemCategory)category;
 
             // Update the underlying ScriptableObject name for clarity in inspectors/debuggers.
@@ -248,7 +248,7 @@ namespace S1API.Items.Storable
         /// <returns>The builder instance for fluent chaining.</returns>
         public TSelf WithIcon(Sprite icon)
         {
-            Definition.Icon = icon;
+            Definition._icon = icon;
             return Self;
         }
 

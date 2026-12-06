@@ -26,16 +26,35 @@ namespace S1API.Internal.Patches
             CustomProductManifestRuntime.BeginHostSession();
         }
 
-        [HarmonyPatch(typeof(S1Persistence.LoadManager), nameof(S1Persistence.LoadManager.LoadAsClient))]
+        // Game 0.4.8 replaced the steamId64-based client join (LoadManager.LoadAsClient(string)) with the
+        // join-code path LoadManager.JoinGame(string); the relay migration (SetupUnityRelay /
+        // GetRelayAsClient) came with it. The tutorial client path still exists under the same name.
+        [HarmonyPatch(typeof(S1Persistence.LoadManager), nameof(S1Persistence.LoadManager.JoinGame))]
         [HarmonyPrefix]
-        private static void LoadAsClientPrefix()
+        private static void JoinGamePrefix()
         {
             CustomProductManifestRuntime.BeginClientSession();
         }
 
-        [HarmonyPatch(typeof(S1Persistence.LoadManager), nameof(S1Persistence.LoadManager.ExitToMenu))]
+        [HarmonyPatch(typeof(S1Persistence.LoadManager), nameof(S1Persistence.LoadManager.LoadTutorialAsClient))]
+        [HarmonyPrefix]
+        private static void LoadTutorialAsClientPrefix()
+        {
+            CustomProductManifestRuntime.BeginClientSession();
+        }
+
+        // 0.4.8 split ExitToMenu into two overloads; patching by name alone would be ambiguous.
+        [HarmonyPatch(typeof(S1Persistence.LoadManager), nameof(S1Persistence.LoadManager.ExitToMenu), new[] { typeof(bool) })]
         [HarmonyPrefix]
         private static void ExitToMenuPrefix()
+        {
+            CustomProductManifestRuntime.EndHostSession();
+            CustomProductManifestRuntime.EndClientSession();
+        }
+
+        [HarmonyPatch(typeof(S1Persistence.LoadManager), nameof(S1Persistence.LoadManager.ExitToMenu), new[] { typeof(S1Persistence.SaveInfo), typeof(bool) })]
+        [HarmonyPrefix]
+        private static void ExitToMenuWithSavePrefix()
         {
             CustomProductManifestRuntime.EndHostSession();
             CustomProductManifestRuntime.EndClientSession();

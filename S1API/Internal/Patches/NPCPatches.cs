@@ -337,7 +337,7 @@ namespace S1API.Internal.Patches
 
                 Logger.Debug(
                     $"[NPCDoorKnock] Exiting summoned custom NPC '{npc.ID}' from " +
-                    $"'{building!.BuildingName}' after native summon behaviour activation.");
+                    $"'{building!.Name}' after native summon behaviour activation.");
                 npc.ExitBuilding();
             }
         }
@@ -818,7 +818,7 @@ namespace S1API.Internal.Patches
                 // Initialize default state from legacy per-NPC folder (if it exists) to give new NPCs sensible defaults.
                 try
                 {
-                    string npcPath = Path.Combine(mainPath, customNPC.S1NPC.SaveFolderName);
+                    string npcPath = Path.Combine(mainPath, global::S1API.Internal.Utils.NpcNameCompat.SaveFolder(customNPC.S1NPC));
                     customNPC.LoadInternal(npcPath);
                 }
                 catch
@@ -899,7 +899,7 @@ namespace S1API.Internal.Patches
                 string npcId = baseNpc.ID ?? "<null>";
 
                 // Load SaveableFields from per-NPC folder for legacy saves
-                string npcPath = Path.Combine(mainPath, baseNpc.SaveFolderName);
+                string npcPath = Path.Combine(mainPath, global::S1API.Internal.Utils.NpcNameCompat.SaveFolder(baseNpc));
                 customNPC.LoadInternal(npcPath);
 
                 try

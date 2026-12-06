@@ -1,19 +1,24 @@
-#if (IL2CPPMELON)
-using S1Dialogue = Il2CppScheduleOne.Dialogue;
-#elif MONOMELON
-using S1Dialogue = ScheduleOne.Dialogue;
-#endif
-
 using System;
 using System.Collections.Generic;
-using UnityEngine;
 
 namespace S1API.Entities.Dialogue
 {
     /// <summary>
-    /// Builder for composing an NPC-specific dialogue database without requiring asset bundles.
+    /// Builder for composing an NPC-specific set of keyed dialogue lines without requiring asset bundles.
     /// Public surface only accepts strings and arrays; no game types exposed.
     /// </summary>
+    /// <remarks>
+    /// Game 0.4.8 deleted <c>ScheduleOne.Dialogue.DialogueDatabase</c> and with it the
+    /// Module -&gt; Entry -&gt; DialogueChain model this builder used to populate. Dialogue lines now live in
+    /// Unity Localization string tables, which resolve by a flat key with no module scoping, and a
+    /// multi-line "chain" is expressed as variant keys (<c>key</c>, <c>key_1</c>, <c>key_2</c>, ...)
+    /// produced by <c>DialogueTableValidator.MakeVariantKey</c>.
+    /// <para>
+    /// The builder therefore now collects plain string data. <see cref="Entities.NPCDialogue.BuildAndSetDatabase"/>
+    /// writes it into the NPC's own custom dialogue table. The module name is retained for source
+    /// compatibility and diagnostics only; it no longer participates in key resolution.
+    /// </para>
+    /// </remarks>
     public sealed class DialogueDatabaseBuilder
     {
         private readonly List<(string key, string[] lines)> _genericEntries = new List<(string, string[])>();
@@ -46,36 +51,22 @@ namespace S1API.Entities.Dialogue
         }
 
         /// <summary>
-        /// INTERNAL: Produces a ScriptableObject database and runtime module specs to attach at runtime.
+        /// INTERNAL: Produces the flat list of dialogue entries to write into a dialogue table.
         /// </summary>
         internal BuildResult BuildInternal()
         {
-            var db = ScriptableObject.CreateInstance<S1Dialogue.DialogueDatabase>();
+            var entries = new List<EntrySpec>();
 
-            // Build GenericEntries
-            var generic = new List<S1Dialogue.Entry>();
             foreach (var (key, lines) in _genericEntries)
-            {
-                var chain = new S1Dialogue.DialogueChain { Lines = lines ?? Array.Empty<string>() };
-                generic.Add(new S1Dialogue.Entry { Key = key, Chains = new[] { chain } });
-            }
-            // Assign generic entries list
-            db.GenericEntries = ToIl2CppList(generic);
+                entries.Add(new EntrySpec("Generic", key, lines));
 
-            // Modules will be added as runtime components; hand back specs
-            var moduleSpecs = new List<ModuleSpec>();
             foreach (var kvp in _modules)
             {
-                var entries = new List<S1Dialogue.Entry>();
                 foreach (var (key, lines) in kvp.Value)
-                {
-                    var chain = new S1Dialogue.DialogueChain { Lines = lines ?? Array.Empty<string>() };
-                    entries.Add(new S1Dialogue.Entry { Key = key, Chains = new[] { chain } });
-                }
-                moduleSpecs.Add(new ModuleSpec(kvp.Key, entries));
+                    entries.Add(new EntrySpec(kvp.Key, key, lines));
             }
 
-            return new BuildResult(db, moduleSpecs);
+            return new BuildResult(entries);
         }
 
         /// <summary>
@@ -83,48 +74,30 @@ namespace S1API.Entities.Dialogue
         /// </summary>
         internal sealed class BuildResult
         {
-            internal readonly S1Dialogue.DialogueDatabase Database;
-            internal readonly List<ModuleSpec> ModuleSpecs;
+            internal readonly List<EntrySpec> Entries;
 
-            internal BuildResult(S1Dialogue.DialogueDatabase database, List<ModuleSpec> moduleSpecs)
+            internal BuildResult(List<EntrySpec> entries)
             {
-                Database = database;
-                ModuleSpecs = moduleSpecs;
-            }
-        }
-
-        /// <summary>
-        /// INTERNAL: Module description for runtime attachment.
-        /// </summary>
-        internal sealed class ModuleSpec
-        {
-            internal readonly string ModuleName;
-            internal readonly List<S1Dialogue.Entry> Entries;
-
-            internal ModuleSpec(string moduleName, List<S1Dialogue.Entry> entries)
-            {
-                ModuleName = moduleName;
                 Entries = entries;
             }
         }
 
-#if (IL2CPPMELON)
-        private static Il2CppSystem.Collections.Generic.List<T> ToIl2CppList<T>(System.Collections.Generic.List<T> source)
+        /// <summary>
+        /// INTERNAL: One keyed dialogue entry. <c>ModuleName</c> is diagnostic only - the game resolves
+        /// dialogue by flat key since 0.4.8.
+        /// </summary>
+        internal sealed class EntrySpec
         {
-            var list = new Il2CppSystem.Collections.Generic.List<T>();
-            if (source == null)
-                return list;
-            for (int i = 0; i < source.Count; i++)
-                list.Add(source[i]);
-            return list;
+            internal readonly string ModuleName;
+            internal readonly string Key;
+            internal readonly string[] Lines;
+
+            internal EntrySpec(string moduleName, string key, string[] lines)
+            {
+                ModuleName = moduleName;
+                Key = key;
+                Lines = lines;
+            }
         }
-#else
-        private static System.Collections.Generic.List<T> ToIl2CppList<T>(System.Collections.Generic.List<T> source)
-        {
-            return source;
-        }
-#endif
     }
 }
-
-
