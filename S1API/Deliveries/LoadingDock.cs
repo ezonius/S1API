@@ -30,7 +30,13 @@ namespace S1API.Deliveries
     public sealed class LoadingDock
     {
         private static readonly Log Logger = new Log("LoadingDock");
-        private static readonly Dictionary<int, LoadingDock> Cache = new Dictionary<int, LoadingDock>();
+        // Keyed by the native wrapper rather than by GetInstanceID(): Il2CppObjectBase is pooled per
+        // native pointer, so this is the same instance identity without making a native call. That
+        // matters because GetInstanceID() invokes native code on the object, and a loading dock that
+        // the scene has already torn down has no valid pointer left - calling into it is what crashed
+        // 0.4.8 with an AccessViolationException while a save was loading.
+        private static readonly Dictionary<S1Delivery.LoadingDock, LoadingDock> Cache =
+            new Dictionary<S1Delivery.LoadingDock, LoadingDock>();
         private static readonly IReadOnlyList<ItemSlotInstance> EmptySlots =
             new ReadOnlyCollection<ItemSlotInstance>(Array.Empty<ItemSlotInstance>());
         private static bool _lifecycleHooked;
@@ -146,6 +152,10 @@ namespace S1API.Deliveries
 
         internal bool HasStaticOccupantChangedSubscribers => StaticOccupantChanged != null;
 
+        internal bool HasDynamicOccupantChangedSubscribers => DynamicOccupantChanged != null;
+
+        internal bool HasAcceptingItemsChangedSubscribers => AcceptingItemsChanged != null;
+
         /// <summary>
         /// Raised after the accepting-items state changes.
         /// </summary>
@@ -154,15 +164,41 @@ namespace S1API.Deliveries
         internal static LoadingDock Wrap(S1Delivery.LoadingDock native)
         {
             EnsureLifecycleHook();
-            int key = native.GetInstanceID();
-            if (!Cache.TryGetValue(key, out LoadingDock? loadingDock)
-                || loadingDock.S1LoadingDock != native)
-            {
-                loadingDock = new LoadingDock(native);
-                Cache[key] = loadingDock;
-            }
+            if (Cache.TryGetValue(native, out LoadingDock? existing))
+                return existing;
 
+            var loadingDock = new LoadingDock(native);
+            Cache[native] = loadingDock;
             return loadingDock;
+        }
+
+        /// <summary>
+        /// INTERNAL: Gets the wrapper only if one already exists, without creating it and without
+        /// touching the native object. Event bridges use this so an unused dock stays untouched.
+        /// </summary>
+        internal static LoadingDock? Find(S1Delivery.LoadingDock? native)
+        {
+            if (native == null)
+                return null;
+
+            return Cache.TryGetValue(native, out LoadingDock? existing) ? existing : null;
+        }
+
+        /// <summary>
+        /// INTERNAL: Whether the native dock can still be safely used. A destroyed Unity object keeps
+        /// its managed wrapper but loses the native pointer, and every call through that wrapper then
+        /// runs native code on nothing - fatal, and not catchable.
+        /// </summary>
+        internal static bool IsNativeAlive(S1Delivery.LoadingDock? native)
+        {
+            if (native == null)
+                return false;
+
+#if IL2CPPMELON
+            return ((Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase)native).Pointer != IntPtr.Zero;
+#else
+            return true;
+#endif
         }
 
         internal void NotifyDynamicOccupantChanged(LandVehicle? previous, LandVehicle? current)

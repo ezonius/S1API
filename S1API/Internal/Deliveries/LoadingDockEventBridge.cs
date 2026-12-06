@@ -16,15 +16,24 @@ namespace S1API.Internal.Deliveries
     /// </summary>
     internal static class LoadingDockEventBridge
     {
+        // Every bridge below starts the same way: if the dock has already been torn down, or no
+        // wrapper exists for it (nobody can have subscribed to a wrapper that does not exist), the
+        // event is dropped. Nothing here calls into the native dock unless someone is listening.
+        // Doing so on a destroyed dock is what crashed 0.4.8 with an AccessViolationException, which
+        // the CLR cannot catch and which therefore kills the process without a log line.
         internal static void NotifyDynamicOccupantChanged(
             S1Delivery.LoadingDock native,
             S1Vehicles.LandVehicle? previous,
             S1Vehicles.LandVehicle? current)
         {
-            if (previous == current)
+            if (previous == current || !LoadingDock.IsNativeAlive(native))
                 return;
 
-            LoadingDock.Wrap(native).NotifyDynamicOccupantChanged(
+            var dock = LoadingDock.Find(native);
+            if (dock == null || !dock.HasDynamicOccupantChangedSubscribers)
+                return;
+
+            dock.NotifyDynamicOccupantChanged(
                 VehicleRegistry.Wrap(previous),
                 VehicleRegistry.Wrap(current));
         }
@@ -34,11 +43,11 @@ namespace S1API.Internal.Deliveries
             S1Vehicles.LandVehicle? previous,
             S1Vehicles.LandVehicle? current)
         {
-            if (previous == current)
+            if (previous == current || !LoadingDock.IsNativeAlive(native))
                 return;
 
-            var dock = LoadingDock.Wrap(native);
-            if (!dock.HasStaticOccupantChangedSubscribers)
+            var dock = LoadingDock.Find(native);
+            if (dock == null || !dock.HasStaticOccupantChangedSubscribers)
                 return;
 
             dock.NotifyStaticOccupantChanged(
@@ -51,10 +60,14 @@ namespace S1API.Internal.Deliveries
             bool previous,
             bool current)
         {
-            if (previous == current)
+            if (previous == current || !LoadingDock.IsNativeAlive(native))
                 return;
 
-            LoadingDock.Wrap(native).NotifyAcceptingItemsChanged(previous, current);
+            var dock = LoadingDock.Find(native);
+            if (dock == null || !dock.HasAcceptingItemsChangedSubscribers)
+                return;
+
+            dock.NotifyAcceptingItemsChanged(previous, current);
         }
     }
 }
