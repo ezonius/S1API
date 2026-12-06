@@ -58,6 +58,10 @@ namespace S1API
             PresentationWorkbenchRuntime.Tick();
             CutsceneManager.Tick(UnityEngine.Time.unscaledDeltaTime);
             NPCWorkbenchRuntime.Tick();
+
+            // Loading-dock state is observed by polling, not by patching the dock's setters - see
+            // LoadingDockEventBridge for why a detour there cannot be made safe.
+            Internal.Deliveries.LoadingDockEventBridge.Tick(UnityEngine.Time.unscaledDeltaTime);
         }
 
         public override void OnGUI()
