@@ -23,6 +23,8 @@ concurrency:
 env:
   # The runner is the machine the game is installed on.
   GAME_DIR: 'C:\Program Files (x86)\Steam\steamapps\common\Schedule I'
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
 
 jobs:
   build-il2cpp:
@@ -61,10 +63,19 @@ jobs:
               ForEach-Object { Write-Host $_ }
           }
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
+      # The SDK that builds this repo locally is the one that builds it here: actions/setup-dotnet
+      # cannot install into C:\Program Files\dotnet as a non-elevated user, and it would only
+      # duplicate what is already installed. Fail loudly if the machine's SDK has drifted.
+      - name: Verify .NET SDK
+        shell: pwsh
+        run: |
+          $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
+          if (-not $dotnet) { $dotnet = 'C:\Program Files\dotnet\dotnet.exe' }
+          if (-not (Test-Path -LiteralPath $dotnet)) { throw "No dotnet on this runner (looked on PATH and at $dotnet)." }
+          $version = & $dotnet --version
+          Write-Host "dotnet : $dotnet"
+          Write-Host "SDK    : $version"
+          if (-not $version.StartsWith('8.')) { throw "Expected the .NET 8 SDK, found $version." }
 
       - name: Build S1API (IL2CPP)
         shell: pwsh
