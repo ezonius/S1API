@@ -1,0 +1,98 @@
+name: IL2CPP Build Check (self-hosted)
+
+# Fork-only replacement for il2cpp-build-check.yml, which checks out a private game-assembly
+# repository with a PAT. This one compiles against the Schedule I install that is already on the
+# self-hosted runner, so no game files are uploaded and no secret is involved.
+#
+# Deliberately NOT triggered by pull_request: this repository is public, and a self-hosted runner
+# executes whatever the checked-out branch contains. Only pushes to the owner's own branches and
+# manual dispatches may reach it.
+
+on:
+  push:
+    branches: [master, main, stable, beta, npc-prefabs]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: il2cpp-local-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The runner is the machine the game is installed on.
+  GAME_DIR: 'C:\Program Files (x86)\Steam\steamapps\common\Schedule I'
+
+jobs:
+  build-il2cpp:
+    runs-on: [self-hosted, s1api]
+    timeout-minutes: 20
+    steps:
+      - name: Checkout S1API
+        uses: actions/checkout@v4
+        with:
+          clean: true
+
+      # A Steam update regenerates MelonLoader\Il2CppAssemblies; if that did not happen, the
+      # build fails with a confusing CS1061 on a member that "should" exist. Say so up front.
+      - name: Verify game install
+        shell: pwsh
+        run: |
+          $required = @(
+            'MelonLoader\Il2CppAssemblies\Assembly-CSharp.dll',
+            'MelonLoader\Il2CppAssemblies\Il2Cppmscorlib.dll',
+            'MelonLoader\net6\Il2CppInterop.Runtime.dll',
+            'MelonLoader\net6\MelonLoader.dll'
+          )
+          $missing = @()
+          foreach ($relative in $required) {
+            $path = Join-Path $env:GAME_DIR $relative
+            if (-not (Test-Path -LiteralPath $path)) { $missing += $path }
+          }
+          if ($missing.Count -gt 0) {
+            $missing | ForEach-Object { Write-Host "::error::missing $_" }
+            throw "Game assemblies are missing. Launch the game once so MelonLoader regenerates Il2CppAssemblies, then re-run."
+          }
+          $log = Join-Path $env:GAME_DIR 'MelonLoader\Latest.log'
+          if (Test-Path -LiteralPath $log) {
+            Get-Content -LiteralPath $log -TotalCount 20 |
+              Where-Object { $_ -match 'Game Version|Runtime Type' } |
+              ForEach-Object { Write-Host $_ }
+          }
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build S1API (IL2CPP)
+        shell: pwsh
+        run: |
+          dotnet build S1API/S1API.csproj -c Il2CppMelon -v minimal `
+            -p:MelonLoaderAssembliesPath="$env:GAME_DIR\MelonLoader\net6" `
+            -p:Il2CppAssembliesPath="$env:GAME_DIR\MelonLoader\Il2CppAssemblies"
+
+      - name: Build S1APILoader (IL2CPP)
+        shell: pwsh
+        run: |
+          dotnet build S1APILoader/S1APILoader.csproj -c Il2CppMelon -v minimal `
+            -p:MelonLoaderAssembliesPath="$env:GAME_DIR\MelonLoader\net6" `
+            -p:Il2CppAssembliesPath="$env:GAME_DIR\MelonLoader\Il2CppAssemblies"
+
+      - name: Upload S1API Il2Cpp artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: S1API-Il2Cpp
+          path: |
+            S1API/bin/Il2CppMelon/net6.0/S1API.dll
+            S1APILoader/bin/Il2CppMelon/net6.0/S1APILoader.dll
+          if-no-files-found: error
+
+      - name: Summary
+        if: always()
+        shell: pwsh
+        run: |
+          Write-Host "Runner : $env:RUNNER_NAME"
+          Write-Host "Game   : $env:GAME_DIR"
+          Write-Host "Status : ${{ job.status }}"
