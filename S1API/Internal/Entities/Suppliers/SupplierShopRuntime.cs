@@ -19,6 +19,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using S1API.Entities.Supplier;
+using S1API.Internal.Shops;
 using S1API.Internal.Utils;
 using S1API.Shops;
 using UnityEngine;
@@ -53,20 +54,18 @@ namespace S1API.Internal.Entities.Suppliers
 
             S1Shop.ShopInterface shop =
                 InactiveObjectCloner.CloneComponent(donor.Shop, donor.Shop.transform.parent);
-            string displayName = string.IsNullOrWhiteSpace(global::S1API.Internal.Utils.NpcNameCompat.Full(supplier))
+            string displayName = string.IsNullOrWhiteSpace(supplier.LongDisplayName)
                 ? stableId
-                : global::S1API.Internal.Utils.NpcNameCompat.Full(supplier);
+                : supplier.LongDisplayName;
             string shopName = SupplierRuntimeIds.GetShopName(stableId);
 
             shop.gameObject.name = $"S1API_SupplierShop_{SupplierRuntimeIds.Sanitize(stableId)}";
-            // ShopName is persisted in DeliveryInstance.StoreName and must never depend on display text.
+            // The shop code is the persisted delivery key (DeliveryInstance.ShopCode since game 0.4.8, StoreName
+            // before) and must never depend on display text. It equals the pre-0.4.8 shop name, so legacy delivery
+            // records convert to it natively.
             shop.ShopName = shopName;
-            // Game 0.4.8 made ShopInterface.ShopCode/ShopDescription read-only projections of
-            // _code and _description (a LocalizableString).
-            shop._code = SupplierRuntimeIds.GetShopCode(stableId);
-            shop._description = global::S1API.Internal.Utils.LocalizationCompat.Set(
-                shop._description,
-                $"Supplier shop for {displayName}.");
+            ShopInterfaceAccess.SetCode(shop, SupplierRuntimeIds.GetShopCode(stableId));
+            ShopInterfaceAccess.SetDescription(shop, $"Supplier shop for {displayName}.");
             shop.Listings = BuildListings(supplier, config);
             shop.onOrderCompleted = new UnityEvent();
             shop.onOrderCompletedWithSpend = null;

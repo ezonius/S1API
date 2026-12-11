@@ -21,40 +21,35 @@ namespace S1API.Internal.Patches
     {
         [HarmonyPatch(typeof(S1Persistence.LoadManager), nameof(S1Persistence.LoadManager.StartGame))]
         [HarmonyPrefix]
-        private static void StartGamePrefix()
+        private static void StartGamePrefix(bool __runOriginal)
         {
+            if (!__runOriginal) return; // deferred or skipped; the prefix runs again for the real load
             CustomProductManifestRuntime.BeginHostSession();
         }
 
-        // Game 0.4.8 replaced the steamId64-based client join (LoadManager.LoadAsClient(string)) with the
-        // join-code path LoadManager.JoinGame(string); the relay migration (SetupUnityRelay /
-        // GetRelayAsClient) came with it. The tutorial client path still exists under the same name.
+        /// <remarks>
+        /// Game 0.4.8 replaced <c>LoadAsClient</c> with <c>JoinGame(string)</c>. This is a postfix because
+        /// <c>JoinGame</c> first exits a loaded game synchronously, and the exit ends any session started before it.
+        /// The load coroutine reaches the network only after its first yield, so the session is open in time.
+        /// </remarks>
         [HarmonyPatch(typeof(S1Persistence.LoadManager), nameof(S1Persistence.LoadManager.JoinGame))]
-        [HarmonyPrefix]
-        private static void JoinGamePrefix()
+        [HarmonyPostfix]
+        private static void JoinGamePostfix(bool __runOriginal)
         {
+            if (!__runOriginal) return; // deferred or skipped; the patch runs again for the real join
             CustomProductManifestRuntime.BeginClientSession();
         }
 
-        [HarmonyPatch(typeof(S1Persistence.LoadManager), nameof(S1Persistence.LoadManager.LoadTutorialAsClient))]
-        [HarmonyPrefix]
-        private static void LoadTutorialAsClientPrefix()
-        {
-            CustomProductManifestRuntime.BeginClientSession();
-        }
-
-        // 0.4.8 split ExitToMenu into two overloads; patching by name alone would be ambiguous.
-        [HarmonyPatch(typeof(S1Persistence.LoadManager), nameof(S1Persistence.LoadManager.ExitToMenu), new[] { typeof(bool) })]
+        /// <remarks>
+        /// Game 0.4.8 has public <c>ExitToMenu(bool)</c> and <c>ExitToMenuAndLoadSave</c>, which both call this
+        /// private overload, so patching it alone covers every exit and avoids an ambiguous name lookup.
+        /// </remarks>
+        [HarmonyPatch(
+            typeof(S1Persistence.LoadManager),
+            "ExitToMenu",
+            new[] { typeof(S1Persistence.SaveInfo), typeof(bool) })]
         [HarmonyPrefix]
         private static void ExitToMenuPrefix()
-        {
-            CustomProductManifestRuntime.EndHostSession();
-            CustomProductManifestRuntime.EndClientSession();
-        }
-
-        [HarmonyPatch(typeof(S1Persistence.LoadManager), nameof(S1Persistence.LoadManager.ExitToMenu), new[] { typeof(S1Persistence.SaveInfo), typeof(bool) })]
-        [HarmonyPrefix]
-        private static void ExitToMenuWithSavePrefix()
         {
             CustomProductManifestRuntime.EndHostSession();
             CustomProductManifestRuntime.EndClientSession();

@@ -11,6 +11,7 @@ using S1Registry = ScheduleOne.Registry;
 #endif
 
 using UnityEngine;
+using S1API.Internal.Items;
 
 namespace S1API.Growing
 {
@@ -30,15 +31,15 @@ namespace S1API.Growing
         {
             S1Growing.SeedDefinition seed = ScriptableObject.CreateInstance<S1Growing.SeedDefinition>();
 
-            seed._id = id;
-            seed._legacyName = name;
-            seed._legacyDescription = description;
+            ItemDefinitionAccess.SetId(seed, id);
+            ItemDefinitionAccess.SetDisplayName(seed, name);
+            ItemDefinitionAccess.SetDescription(seed, description);
             seed.StackLimit = stackLimit;
             seed.Category = S1CoreItemFramework.EItemCategory.Agriculture;
 
            // if (icon != null)
            // {
-           //     seed._icon = icon;
+           //     seed.Icon = icon;
            // }
            // commented out for more test later.
 

@@ -36,12 +36,11 @@ namespace S1API.Internal.Patches
         private static bool _allowGameClose;
 
         /// <summary>
-        /// Patch the loading-screen status text to describe the rendered-icon work still pending.
+        /// Patch GetLoadStatusText to describe the rendered-icon work still pending.
         /// </summary>
         /// <remarks>
-        /// Game 0.4.8 moved this from <c>LoadManager.GetLoadStatusText()</c> (parameterless) to
-        /// <c>LoadingScreen.GetLoadStatusText(ELoadStatus)</c>. The status argument is intentionally
-        /// omitted from the postfix signature: we only ever overwrite the rendered text.
+        /// Game 0.4.8 moved the status text from <c>LoadManager</c> to the private
+        /// <c>LoadingScreen.GetLoadStatusText(ELoadStatus)</c>, which the loading screen reads every frame.
         /// </remarks>
         [HarmonyPatch(typeof(S1UI.LoadingScreen), "GetLoadStatusText")]
         [HarmonyPostfix]
@@ -132,7 +131,7 @@ namespace S1API.Internal.Patches
                 // We're in the game loading close phase when:
                 // - IsLoading is true
                 // - LoadStatus is None (set just before Close is called in LoadManager)
-                // This happens at the very end of StartGame/LoadAsClient before LoadingScreen.Close()
+                // This happens at the very end of StartGame/JoinGame before LoadingScreen.Close()
                 if (!loadManager.IsLoading)
                     return false;
                 

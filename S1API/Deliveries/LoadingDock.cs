@@ -30,13 +30,7 @@ namespace S1API.Deliveries
     public sealed class LoadingDock
     {
         private static readonly Log Logger = new Log("LoadingDock");
-        // Keyed by the native wrapper rather than by GetInstanceID(): Il2CppObjectBase is pooled per
-        // native pointer, so this is the same instance identity without making a native call. That
-        // matters because GetInstanceID() invokes native code on the object, and a loading dock that
-        // the scene has already torn down has no valid pointer left - calling into it is what crashed
-        // 0.4.8 with an AccessViolationException while a save was loading.
-        private static readonly Dictionary<S1Delivery.LoadingDock, LoadingDock> Cache =
-            new Dictionary<S1Delivery.LoadingDock, LoadingDock>();
+        private static readonly Dictionary<int, LoadingDock> Cache = new Dictionary<int, LoadingDock>();
         private static readonly IReadOnlyList<ItemSlotInstance> EmptySlots =
             new ReadOnlyCollection<ItemSlotInstance>(Array.Empty<ItemSlotInstance>());
         private static bool _lifecycleHooked;
@@ -148,57 +142,63 @@ namespace S1API.Deliveries
         /// <summary>
         /// Raised after the assigned delivery vehicle changes.
         /// </summary>
-        public event Action<LandVehicle?, LandVehicle?>? StaticOccupantChanged;
+        /// <remarks>
+        /// On IL2CPP the change is detected once per frame, so the event can fire up to one frame after the native
+        /// write, and an assignment that is reverted within the same frame is not reported.
+        /// </remarks>
+        public event Action<LandVehicle?, LandVehicle?>? StaticOccupantChanged
+        {
+            add
+            {
+                _staticOccupantChanged += value;
+                Internal.Patches.FoldedSetterPolling.TrackDock(this);
+            }
+            remove => _staticOccupantChanged -= value;
+        }
 
-        internal bool HasStaticOccupantChangedSubscribers => StaticOccupantChanged != null;
+        private Action<LandVehicle?, LandVehicle?>? _staticOccupantChanged;
 
-        internal bool HasDynamicOccupantChangedSubscribers => DynamicOccupantChanged != null;
-
-        internal bool HasAcceptingItemsChangedSubscribers => AcceptingItemsChanged != null;
+        internal bool HasStaticOccupantChangedSubscribers => _staticOccupantChanged != null;
 
         /// <summary>
         /// Raised after the accepting-items state changes.
         /// </summary>
-        public event Action<bool, bool>? AcceptingItemsChanged;
+        /// <remarks>
+        /// On IL2CPP the change is detected once per frame, so the event can fire up to one frame after the native
+        /// write, and a state that is reverted within the same frame is not reported.
+        /// </remarks>
+        public event Action<bool, bool>? AcceptingItemsChanged
+        {
+            add
+            {
+                _acceptingItemsChanged += value;
+                Internal.Patches.FoldedSetterPolling.TrackDock(this);
+            }
+            remove => _acceptingItemsChanged -= value;
+        }
+
+        private Action<bool, bool>? _acceptingItemsChanged;
+
+        internal bool HasAcceptingItemsChangedSubscribers => _acceptingItemsChanged != null;
+
+        internal static void CopyCachedDocks(List<LoadingDock> destination)
+        {
+            destination.Clear();
+            destination.AddRange(Cache.Values);
+        }
 
         internal static LoadingDock Wrap(S1Delivery.LoadingDock native)
         {
             EnsureLifecycleHook();
-            if (Cache.TryGetValue(native, out LoadingDock? existing))
-                return existing;
+            int key = native.GetInstanceID();
+            if (!Cache.TryGetValue(key, out LoadingDock? loadingDock)
+                || loadingDock.S1LoadingDock != native)
+            {
+                loadingDock = new LoadingDock(native);
+                Cache[key] = loadingDock;
+            }
 
-            var loadingDock = new LoadingDock(native);
-            Cache[native] = loadingDock;
             return loadingDock;
-        }
-
-        /// <summary>
-        /// INTERNAL: Gets the wrapper only if one already exists, without creating it and without
-        /// touching the native object. Event bridges use this so an unused dock stays untouched.
-        /// </summary>
-        internal static LoadingDock? Find(S1Delivery.LoadingDock? native)
-        {
-            if (native == null)
-                return null;
-
-            return Cache.TryGetValue(native, out LoadingDock? existing) ? existing : null;
-        }
-
-        /// <summary>
-        /// INTERNAL: Whether the native dock can still be safely used. A destroyed Unity object keeps
-        /// its managed wrapper but loses the native pointer, and every call through that wrapper then
-        /// runs native code on nothing - fatal, and not catchable.
-        /// </summary>
-        internal static bool IsNativeAlive(S1Delivery.LoadingDock? native)
-        {
-            if (native == null)
-                return false;
-
-#if IL2CPPMELON
-            return ((Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase)native).Pointer != IntPtr.Zero;
-#else
-            return true;
-#endif
         }
 
         internal void NotifyDynamicOccupantChanged(LandVehicle? previous, LandVehicle? current)
@@ -214,7 +214,7 @@ namespace S1API.Deliveries
             if (ReferenceEquals(previous, current))
                 return;
 
-            Invoke(StaticOccupantChanged, previous, current, nameof(StaticOccupantChanged));
+            Invoke(_staticOccupantChanged, previous, current, nameof(StaticOccupantChanged));
         }
 
         internal void NotifyAcceptingItemsChanged(bool previous, bool current)
@@ -222,7 +222,7 @@ namespace S1API.Deliveries
             if (previous == current)
                 return;
 
-            Invoke(AcceptingItemsChanged, previous, current, nameof(AcceptingItemsChanged));
+            Invoke(_acceptingItemsChanged, previous, current, nameof(AcceptingItemsChanged));
         }
 
         private static IReadOnlyList<ItemSlotInstance> SnapshotSlots(S1ItemSlotList? nativeSlots)

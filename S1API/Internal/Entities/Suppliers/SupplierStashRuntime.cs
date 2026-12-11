@@ -88,10 +88,7 @@ namespace S1API.Internal.Entities.Suppliers
                 Object.DestroyImmediate(visualCollider);
 
             var stash = stashObject.AddComponent<S1Economy.SupplierStash>();
-            // Game 0.4.8 replaced SupplierStash.locationDescription with a LocalizableString.
-            stash._localizedDescription = global::S1API.Internal.Utils.LocalizationCompat.Set(
-                stash._localizedDescription,
-                "beside the supplier's starting location");
+            SupplierStashAccess.SetDescription(stash, "beside the supplier's starting location");
             stash.Storage = storage;
             stash.IntObj = interactable;
             stash.Light = optimizedLight;
@@ -177,14 +174,14 @@ namespace S1API.Internal.Entities.Suppliers
                 SupplierStashPersistenceRuntime.TryReplay(worldStorage, stableId);
             }
 
-            stash.IntObj.SetMessage($"View {(global::S1API.Internal.Utils.NpcNameCompat.Full(stash.Supplier))}'s stash");
+            stash.IntObj.SetMessage($"View {stash.Supplier.LongDisplayName}'s stash");
             stash.IntObj.enabled = stash.Supplier.RelationData.Unlocked;
             stash.IntObj.onInteractStart.AddListener((UnityAction)(() => UpdateSubtitle(stash)));
-            stash.Storage.StorageEntityName = $"{(global::S1API.Internal.Utils.NpcNameCompat.Full(stash.Supplier))}'s Stash";
+            stash.Storage.StorageEntityName = $"{stash.Supplier.LongDisplayName}'s Stash";
             if (stash.StashPoI != null)
             {
                 stash.StashPoI.enabled = stash.Supplier.RelationData.Unlocked;
-                stash.StashPoI.SetMainText($"{(global::S1API.Internal.Utils.NpcNameCompat.Full(stash.Supplier))}'s Stash");
+                stash.StashPoI.SetMainText($"{stash.Supplier.LongDisplayName}'s Stash");
             }
 #if IL2CPPMELON
             var onUnlocked = DelegateSupport.ConvertDelegate<Il2CppSystem.Action<S1Relation.NPCRelationData.EUnlockType, bool>>(
@@ -363,9 +360,8 @@ namespace S1API.Internal.Entities.Suppliers
             stash.IntObj = interactable;
             stash.Light = nativeDeadDrop.Light;
             stash.StashPoI = nativeDeadDrop.PoI;
-            stash._localizedDescription = global::S1API.Internal.Utils.LocalizationCompat.Set(
-                stash._localizedDescription,
-                nativeDeadDrop.DeadDropDescription);
+            // Follow the dead drop's localized description so the stash text matches the game language.
+            SupplierStashAccess.SetDescription(stash, nativeDeadDrop.LocalizedDescription);
             supplier.Stash = stash;
 
             ConfiguredStashes.Add(stash.GetInstanceID());
@@ -452,7 +448,7 @@ namespace S1API.Internal.Entities.Suppliers
         private static void UpdateSubtitle(S1Economy.SupplierStash stash)
         {
             stash.Storage.StorageEntitySubtitle =
-                $"You owe {(global::S1API.Internal.Utils.NpcNameCompat.Full(stash.Supplier))} ${stash.Supplier.Debt:0.00}. Insert cash and exit the stash to repay the debt.";
+                $"You owe {stash.Supplier.LongDisplayName} ${stash.Supplier.Debt:0.00}. Insert cash and exit the stash to repay the debt.";
         }
 
         private static void Recalculate(S1Economy.SupplierStash stash)

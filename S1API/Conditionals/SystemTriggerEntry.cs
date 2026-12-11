@@ -1,4 +1,4 @@
-#if (IL2CPPMELON)
+﻿#if (IL2CPPMELON)
 using S1Quests = Il2CppScheduleOne.Quests;
 using S1Variables = Il2CppScheduleOne.Variables;
 using static Il2CppScheduleOne.Quests.QuestManager;
@@ -104,7 +104,8 @@ namespace S1API.Conditions
         {
             S1Quests.QuestStateSetter questStateSetter = new S1Quests.QuestStateSetter
             {
-                QuestName = questData.S1Quest.title,
+                // Native QuestStateSetter resolves quests by EnglishTitle (S1API quests return their plain title).
+                QuestName = questData.S1Quest.EnglishTitle,
             };
 
             if (questAction.HasValue)

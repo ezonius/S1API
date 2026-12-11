@@ -1,145 +1,143 @@
 #if IL2CPPMELON
+using DrugTypeInfoArray = Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<Il2CppScheduleOne.Product.DrugTypeInfo>;
 using S1Product = Il2CppScheduleOne.Product;
-using S1Localization = UnityEngine.Localization;
-using EffectArray = Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<Il2CppScheduleOne.Product.DrugTypeInfo>;
 #elif MONOMELON
+using HarmonyLib;
+using DrugTypeInfoArray = ScheduleOne.Product.DrugTypeInfo[];
 using S1Product = ScheduleOne.Product;
-using S1Localization = UnityEngine.Localization;
-using EffectArray = ScheduleOne.Product.DrugTypeInfo[];
 #endif
 
-using System;
 using System.Collections.Generic;
-using S1API.Logging;
 using S1API.Products;
+using UnityEngine;
+using UnityEngine.Localization;
 
 namespace S1API.Internal.Products
 {
-    /// <summary>
-    /// INTERNAL: Registers fallback native metadata for custom product kinds whose compatibility
-    /// drug type the game does not know about.
-    /// </summary>
-    /// <remarks>
-    /// Game 0.4.8 removed the <c>ProductUtility</c> singleton that used to hold
-    /// <c>DrugTypeDatas</c> (a <c>List&lt;DrugTypeData&gt;</c> with a plain settable <c>Name</c> string).
-    /// The data now lives in <c>ProductManager._drugTypeInfos</c>, and <c>DrugTypeInfo</c> derives its
-    /// <c>Name</c> from a <c>LocalizedString _commonName</c> rather than accepting a raw string.
-    /// A literal cannot be expressed through Unity's <c>LocalizedString</c>, so a fallback entry gets
-    /// its drug type and colour but no custom display name; the empty (non-null) localized string
-    /// keeps the game's formatting code from dereferencing null.
-    /// </remarks>
     internal static class ProductKindNativeMetadataRuntime
     {
-        private static readonly Log Logger = new Log("ProductKindNativeMetadata");
+        // One literal per registered native compatibility type, shared by all scenes and name forms.
+        private static readonly Dictionary<S1Product.EDrugType, (LocalizedString Text, string Value)> LiteralNames =
+            new Dictionary<S1Product.EDrugType, (LocalizedString, string)>();
 
-        private static readonly HashSet<S1Product.EDrugType> WarnedDrugTypes =
-            new HashSet<S1Product.EDrugType>();
+#if MONOMELON
+        private static readonly AccessTools.FieldRef<S1Product.ProductManager, DrugTypeInfoArray> InfosField =
+            AccessTools.FieldRefAccess<S1Product.ProductManager, DrugTypeInfoArray>("_drugTypeInfos");
+        private static readonly AccessTools.StructFieldRef<S1Product.DrugTypeInfo, S1Product.EDrugType> DrugTypeField =
+            AccessTools.StructFieldRefAccess<S1Product.DrugTypeInfo, S1Product.EDrugType>("_drugType");
+        private static readonly AccessTools.StructFieldRef<S1Product.DrugTypeInfo, Color> ColorField =
+            AccessTools.StructFieldRefAccess<S1Product.DrugTypeInfo, Color>("_color");
+        private static readonly AccessTools.StructFieldRef<S1Product.DrugTypeInfo, LocalizedString> CommonNameField =
+            AccessTools.StructFieldRefAccess<S1Product.DrugTypeInfo, LocalizedString>("_commonName");
+        private static readonly AccessTools.StructFieldRef<S1Product.DrugTypeInfo, LocalizedString> StreetNameField =
+            AccessTools.StructFieldRefAccess<S1Product.DrugTypeInfo, LocalizedString>("_streetName");
+        private static readonly AccessTools.StructFieldRef<S1Product.DrugTypeInfo, LocalizedString> FormalNameField =
+            AccessTools.StructFieldRefAccess<S1Product.DrugTypeInfo, LocalizedString>("_formalName");
+#endif
 
         internal static void Apply(IReadOnlyList<ProductKindMetadata> metadata)
         {
-            if (metadata == null || metadata.Count == 0)
+            var manager = S1Product.ProductManager.Instance;
+            if (manager == null || metadata.Count == 0)
                 return;
 
-            try
-            {
-                S1Product.ProductManager manager = S1Product.ProductManager.Instance;
-                if (manager == null)
-                    return;
-
 #if IL2CPPMELON
-                EffectArray infos = manager._drugTypeInfos;
-#else
-                if (ReflectionUtils.TryGetFieldOrProperty(manager, "_drugTypeInfos")
-                    is not S1Product.DrugTypeInfo[] infos)
-                    return;
+            var current = manager._drugTypeInfos;
+#elif MONOMELON
+            var current = InfosField(manager);
 #endif
-                if (infos == null)
-                    return;
+            // The default struct returned by GetDrugTypeInfo has no names. Consult the backing
+            // array to distinguish it from an actual native row before adding a fallback.
+            var additions = new List<S1Product.DrugTypeInfo>();
+            var present = new HashSet<S1Product.EDrugType>();
+            int count = current?.Length ?? 0;
+            for (int i = 0; i < count; i++)
+                present.Add(current![i].DrugType);
 
-                bool changed = false;
-                for (int i = 0; i < metadata.Count; i++)
+            for (int i = 0; i < metadata.Count; i++)
+            {
+                ProductKindMetadata item = metadata[i];
+                if (!item.ProductKind.CompatibilityDrugType.HasValue)
+                    continue;
+
+                DrugType compatibilityType =
+                    item.ProductKind.CompatibilityDrugType.Value;
+                if (!ProductKindNativeMetadataTypes.RequiresFallback(
+                        compatibilityType))
                 {
-                    ProductKindMetadata item = metadata[i];
-                    if (!item.ProductKind.CompatibilityDrugType.HasValue)
-                        continue;
-
-                    DrugType compatibilityType =
-                        item.ProductKind.CompatibilityDrugType.Value;
-                    if (!ProductKindNativeMetadataTypes.RequiresFallback(
-                            compatibilityType))
-                    {
-                        continue;
-                    }
-
-                    S1Product.EDrugType nativeType =
-                        compatibilityType.ToInternal();
-                    if (Contains(infos, nativeType))
-                        continue;
-
-                    infos = Append(
-                        infos,
-                        new S1Product.DrugTypeInfo
-                        {
-                            _drugType = nativeType,
-                            _color = item.Color,
-                            _commonName = new S1Localization.LocalizedString()
-                        });
-                    changed = true;
-
-                    if (WarnedDrugTypes.Add(nativeType))
-                    {
-                        Logger.Warning(
-                            $"Custom drug type '{nativeType}' registered without a display "
-                            + "name: 0.4.8 resolves DrugTypeInfo.Name from a LocalizedString, "
-                            + "which cannot hold a literal.");
-                    }
+                    continue;
                 }
 
-                if (!changed)
-                    return;
+                S1Product.EDrugType nativeType =
+                    compatibilityType.ToInternal();
+                if (!present.Add(nativeType))
+                    continue;
+
+                if (!LiteralNames.TryGetValue(nativeType, out var name))
+                {
+                    name = (new LocalizedString(), item.DisplayName);
+                    LiteralNames.Add(nativeType, name);
+                }
+                additions.Add(CreateInfo(nativeType, name.Text, item.Color));
+            }
+
+            if (additions.Count == 0)
+                return;
 
 #if IL2CPPMELON
-                manager._drugTypeInfos = infos;
-#else
-                ReflectionUtils.TrySetFieldOrProperty(manager, "_drugTypeInfos", infos);
+            var updated = new DrugTypeInfoArray(count + additions.Count);
+#elif MONOMELON
+            var updated = new S1Product.DrugTypeInfo[count + additions.Count];
 #endif
-            }
-            catch (Exception ex)
-            {
-                Logger.Error($"Failed to register fallback drug types: {ex}");
-            }
+            for (int i = 0; i < count; i++)
+                updated[i] = current![i];
+            for (int i = 0; i < additions.Count; i++)
+                updated[count + i] = additions[i];
+
+#if IL2CPPMELON
+            manager._drugTypeInfos = updated;
+#elif MONOMELON
+            InfosField(manager) = updated;
+#endif
         }
 
-        private static bool Contains(EffectArray infos, S1Product.EDrugType drugType)
+        internal static bool TryGetLiteral(LocalizedString text, out string value)
         {
-            for (int i = 0; i < infos.Length; i++)
+            foreach (var name in LiteralNames.Values)
             {
-                S1Product.DrugTypeInfo info = infos[i];
-                if (info != null && info._drugType == drugType)
-                    return true;
+#if IL2CPPMELON
+                if (name.Text.Pointer != text.Pointer)
+#elif MONOMELON
+                if (!ReferenceEquals(name.Text, text))
+#endif
+                    continue;
+
+                value = name.Value;
+                return true;
             }
 
+            value = string.Empty;
             return false;
         }
 
-        private static EffectArray Append(
-            EffectArray infos,
-            S1Product.DrugTypeInfo value)
+        private static S1Product.DrugTypeInfo CreateInfo(
+            S1Product.EDrugType drugType, LocalizedString name, Color color)
         {
+            var info = new S1Product.DrugTypeInfo();
 #if IL2CPPMELON
-            var grown =
-                new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<S1Product.DrugTypeInfo>(
-                    infos.Length + 1);
-            for (int i = 0; i < infos.Length; i++)
-                grown[i] = infos[i];
-            grown[infos.Length] = value;
-            return grown;
-#else
-            var grown = new S1Product.DrugTypeInfo[infos.Length + 1];
-            Array.Copy(infos, grown, infos.Length);
-            grown[infos.Length] = value;
-            return grown;
+            info._drugType = drugType;
+            info._commonName = name;
+            info._streetName = name;
+            info._formalName = name;
+            info._color = color;
+#elif MONOMELON
+            DrugTypeField(ref info) = drugType;
+            CommonNameField(ref info) = name;
+            StreetNameField(ref info) = name;
+            FormalNameField(ref info) = name;
+            ColorField(ref info) = color;
 #endif
+            return info;
         }
     }
 }

@@ -1,11 +1,9 @@
 #if (IL2CPPMELON)
 using Il2CppInterop.Runtime;
 using S1Dialogue = Il2CppScheduleOne.Dialogue;
-using S1NPCFramework = Il2CppScheduleOne.NPCs.Framework;
 using NativeAction = Il2CppSystem.Action;
 #elif MONOMELON
 using S1Dialogue = ScheduleOne.Dialogue;
-using S1NPCFramework = ScheduleOne.NPCs.Framework;
 using NativeAction = System.Action;
 #endif
 
@@ -15,7 +13,7 @@ using System.Reflection;
 using Object = UnityEngine.Object;
 using S1API.Entities.Dialogue;
 using S1API.Internal.Abstraction;
-using S1API.Internal.Entities;
+using S1API.Internal.Dialogues;
 using S1API.Internal.Utils;
 using S1API.Logging;
 
@@ -26,7 +24,7 @@ namespace S1API.Entities
     /// choice-based interactions, and dynamic responses. Use <see cref="BuildAndRegisterContainer"/> to define custom conversations.
     /// </summary>
     /// <remarks>
-    /// Dialogue configuration is done in <see cref="NPC.OnCreated"/>. Use <see cref="BuildAndSetDatabase"/> for dialogue entries and <see cref="BuildAndRegisterContainer"/> for conversation flows.
+    /// Dialogue configuration is done in <see cref="NPC.OnCreated"/>. Use <see cref="SetDialogueLines"/> for keyed dialogue lines and <see cref="BuildAndRegisterContainer"/> for conversation flows.
     /// Subscribe to choice, node, and completion events for dynamic dialogue behavior.
     /// </remarks>
     public sealed class NPCDialogue
@@ -205,17 +203,42 @@ namespace S1API.Entities
         /// <summary>
         /// Shows worldspace dialogue text at the NPC for a duration.
         /// </summary>
+        /// <remarks>
+        /// The text is shown as given, not looked up as a dialogue key, and stays for exactly
+        /// <paramref name="durationSeconds"/>; zero or less keeps it until it is replaced. Nothing is shown while the
+        /// NPC is unconscious. Worldspace text is local to this client.
+        /// </remarks>
+        /// <param name="text">The raw text to show. Unity rich text is allowed.</param>
+        /// <param name="durationSeconds">How long the text stays visible, in seconds.</param>
         public void ShowWorldText(string text, float durationSeconds)
         {
             if (string.IsNullOrEmpty(text))
                 return;
             EnsureHandler();
-            Handler?.ShowWorldspaceDialogue(text, durationSeconds);
+            var handler = Handler;
+            if (handler != null)
+                WorldspaceText.Show(handler, text, durationSeconds);
         }
 
         /// <summary>
         /// Plays a reaction by key. If duration is -1 the underlying system decides duration.
         /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Since game 0.4.8 reactions are dialogue lines under the <c>Reaction/</c> key prefix, so a key without a
+        /// <c>/</c> is looked up as <c>Reaction/&lt;key&gt;</c> (for example <c>hurt</c> becomes
+        /// <c>Reaction/hurt</c>); a key that contains <c>/</c> is used as given. A random variant is shown. A duration
+        /// of -1 uses the line length (1.5-5 seconds), as before. An empty key hides the current text. Nothing is
+        /// shown while the NPC is unconscious or when the key has no line.
+        /// </para>
+        /// <para>
+        /// Since game 0.4.8 <paramref name="network"/> is ignored and the reaction shows only on this client: the
+        /// game removed its worldspace dialogue RPC. Call this on every client that should see the reaction.
+        /// </para>
+        /// </remarks>
+        /// <param name="key">The reaction key, such as <c>hurt</c> or <c>Reaction/hurt</c>.</param>
+        /// <param name="durationSeconds">How long the line stays visible, or -1 to derive it from the line length.</param>
+        /// <param name="network">Ignored since game 0.4.8; reactions are local to this client.</param>
         public void PlayReaction(string key, float durationSeconds = -1f, bool network = false)
         {
             if (string.IsNullOrEmpty(key))
@@ -224,30 +247,121 @@ namespace S1API.Entities
                 return;
             }
             EnsureHandler();
-            // Game 0.4.8 removed DialogueHandler.PlayReaction; there is no direct replacement for a
-            // keyed reaction line, so this stays a documented no-op rather than guessing a subtitle path.
-            WarnOnce("PlayReaction is unavailable on game 0.4.8; reaction lines are not shown.");
+            var handler = Handler;
+            if (handler == null)
+                return;
+
+            string dialogueKey = key.IndexOf('/') >= 0 ? key : "Reaction/" + key;
+            string line = GetDialogueLine(dialogueKey);
+            if (string.IsNullOrEmpty(line))
+                return;
+
+            if (durationSeconds == -1f)
+                durationSeconds = UnityEngine.Mathf.Clamp(line.Length * 0.2f, 1.5f, 5f);
+            WorldspaceText.Show(handler, line, durationSeconds);
         }
 
         /// <summary>
         /// Overrides the shown dialogue text (e.g., for temporary notifications).
         /// You generally won't want to use this
         /// </summary>
+        /// <remarks>
+        /// This does nothing. The game stopped supporting dialogue text overrides in 0.4.7 (the native method only
+        /// logged an error), and removed the method in 0.4.8. Use <see cref="ShowWorldText"/> to show text above the
+        /// NPC.
+        /// </remarks>
+        /// <param name="text">Ignored.</param>
+        [Obsolete("Dialogue text overrides have done nothing since game 0.4.7 and were removed in 0.4.8. Use ShowWorldText(text, durationSeconds) instead.", false)]
         public void OverrideText(string text)
         {
-            EnsureHandler();
-            // Game 0.4.8 removed DialogueHandler.OverrideShownDialogue.
-            WarnOnce("OverrideText is unavailable on game 0.4.8; the override text is not shown.");
+            WarnOnce(ref _overrideTextWarned, "NPCDialogue.OverrideText does nothing since game 0.4.7. Use ShowWorldText instead.");
         }
 
         /// <summary>
         /// Stops any active override and resumes normal dialogue display.
         /// </summary>
+        /// <remarks>
+        /// Clears the container override set by <see cref="UseContainerOnInteract"/> or
+        /// <see cref="UseContainerOnInteractOnce"/>. The text-override half has done nothing since game 0.4.7, because
+        /// <see cref="OverrideText"/> no longer has a native counterpart.
+        /// </remarks>
         public void StopOverride()
         {
-            // Game 0.4.8 removed DialogueHandler.StopOverride; the controller still exposes the
-            // override container teardown that StopOverride used to perform.
-            Handler?.GetComponent<S1Dialogue.DialogueController>().ClearOverrideContainer();
+            Handler?.GetComponent<S1Dialogue.DialogueController>()?.ClearOverrideContainer();
+        }
+
+        /// <summary>
+        /// Sets this NPC's lines for a dialogue key. Each line is a random variant of the key.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Keys use the game's dialogue key format, for example <c>Greeting/generic_greeting</c>,
+        /// <c>Reaction/hurt</c>, <c>Customer/deal_request</c>, or a bare key such as <c>my_intro</c>. Keys are
+        /// case-insensitive. Lines for a key the game already defines replace that NPC's native lines; a new key adds
+        /// lines that <see cref="GetDialogueLine"/>, <see cref="PlayReaction"/> and native code can read. Native
+        /// placeholders use <c>{Name}</c> style.
+        /// </para>
+        /// <para>
+        /// The lines apply only to this NPC and survive the game re-initializing the NPC. Calling this again for the
+        /// same key replaces its lines. Passing no non-empty lines removes this NPC's S1API lines for the key and
+        /// restores the native ones. Lines are not saved or synchronized: set them on every client, for example in
+        /// <see cref="NPC.OnCreated"/>, because the game resolves dialogue-key text messages on each client.
+        /// </para>
+        /// </remarks>
+        /// <param name="key">The dialogue key.</param>
+        /// <param name="variants">The lines for the key. Null and whitespace-only lines are skipped.</param>
+        /// <returns>This dialogue wrapper.</returns>
+        /// <exception cref="ArgumentException"><paramref name="key"/> is null or empty.</exception>
+        public NPCDialogue SetDialogueLines(string key, params string[] variants)
+        {
+            if (string.IsNullOrEmpty(key))
+                throw new ArgumentException("A dialogue key is required.", nameof(key));
+            SetDialogueLinesInternal(key, variants);
+            return this;
+        }
+
+        /// <summary>
+        /// Returns a random line for a dialogue key from this NPC's dialogue, or an empty string when the key has no
+        /// line.
+        /// </summary>
+        /// <remarks>
+        /// Looks up lines set with <see cref="SetDialogueLines"/>, then the NPC's native lines, then the game's shared
+        /// role dialogue (for example <c>Supplier/*</c> and <c>Dealer/*</c> keys). Keys are case-insensitive.
+        /// Placeholders such as <c>{Name}</c> are returned unreplaced.
+        /// </remarks>
+        /// <param name="key">The dialogue key, such as <c>Greeting/generic_greeting</c>.</param>
+        /// <returns>A random variant for the key, or an empty string.</returns>
+        public string GetDialogueLine(string key)
+        {
+            if (string.IsNullOrEmpty(key))
+                return string.Empty;
+
+            var handler = Handler;
+            if (handler == null)
+                return string.Empty;
+
+            if (DialogueLineOverrides.HasCollection(handler))
+                return handler.TryGetDialogueLine(key, out string line) && line != null ? line : string.Empty;
+
+            // The native collection is built when the NPC initializes; until then only S1API lines exist.
+            return DialogueLineOverrides.TryGetLocalLine(handler, key, out string localLine) ? localLine : string.Empty;
+        }
+
+        internal void SetDialogueLinesInternal(string key, string[]? variants)
+        {
+            EnsureHandler();
+            var handler = Handler;
+            if (handler == null)
+                return;
+            DialogueLineOverrides.Set(handler, key, DialogueLineOverrides.CleanVariants(variants));
+        }
+
+        private static void WarnOnce(ref bool warned, string message)
+        {
+            if (warned)
+                return;
+            warned = true;
+            Logger.Warning(message);
         }
 
         /// <summary>
@@ -318,137 +432,39 @@ namespace S1API.Entities
             || _conversationStartCallbacks.HasCallbacks
             || _dialogueEndedCallbacks.HasCallbacks;
 
-        private static readonly Log Logger = new Log("NPCDialogue");
-
-        private static readonly System.Collections.Generic.HashSet<string> WarnedOnce =
-            new System.Collections.Generic.HashSet<string>();
-
-        private static void WarnOnce(string message)
-        {
-            if (WarnedOnce.Add(message))
-                Logger.Warning(message);
-        }
-
         /// <summary>
-        /// Builds keyed dialogue lines at runtime and writes them into this NPC's own dialogue table.
+        /// Builds a dialogue database at runtime from string data and installs it on this NPC.
         /// Does not require asset bundles.
         /// </summary>
         /// <remarks>
-        /// Game 0.4.8 deleted <c>DialogueDatabase</c>, <c>DialogueModule</c>, <c>Entry</c> and
-        /// <c>DialogueChain</c>. Lines now live in a Unity Localization <c>StringTable</c> reached through
-        /// <c>NPCData.Dialogue.CustomCommonDialogueTable</c>, keyed flat and with alternative lines expressed
-        /// as variant keys (<c>key</c>, <c>key_1</c>, ...) via <c>DialogueTableValidator.MakeVariantKey</c>.
-        /// <para>
-        /// A <c>StringTable</c> cannot be created or registered at runtime - <c>TableCollectionName</c> is
-        /// read-only and <c>LocalizedDatabase</c> exposes no registration hook - so lines can only be written
-        /// into a table the NPC already references. When this NPC has no <c>CustomCommonDialogueTable</c> the
-        /// call logs a warning and does nothing, rather than mutating a table shared with vanilla NPCs.
-        /// The module name in <see cref="DialogueDatabaseBuilder.WithModuleEntry"/> is diagnostic only; the
-        /// game resolves dialogue by flat key since 0.4.8.
-        /// </para>
+        /// Since game 0.4.8 there are no dialogue databases. Each entry is applied with
+        /// <see cref="SetDialogueLines"/>: generic entries under their bare key, and module entries under
+        /// <c>Module/key</c> (see <see cref="DialogueDatabaseBuilder"/>). Every line becomes a random variant of its key,
+        /// where before only the first line was shown for single-line uses. A key added twice keeps the last lines.
+        /// Calling this again adds to the lines already set, as before.
         /// </remarks>
+        /// <param name="configure">Adds entries to the builder.</param>
+        [Obsolete("Dialogue databases were removed in game 0.4.8. Use SetDialogueLines(key, variants) instead.", false)]
         public void BuildAndSetDatabase(Action<DialogueDatabaseBuilder> configure)
         {
             if (configure == null)
                 return;
-
             var builder = new DialogueDatabaseBuilder();
             configure(builder);
-            var built = builder.BuildInternal();
-            if (built.Entries.Count == 0)
-                return;
 
-            EnsureHandler();
-            if (Handler == null)
-                return;
-
-            UnityEngine.Localization.Tables.StringTable? table = ResolveCustomDialogueTable(out string? reason);
-            if (table == null)
-            {
-                Logger.Warning(
-                    $"BuildAndSetDatabase skipped for '{NPC.ID}': {reason}. Under game 0.4.8 custom "
-                    + "dialogue lines can only be written into a LocalizedStringTable the NPC already "
-                    + "references; set NPCData.Dialogue.CustomCommonDialogueTable (with CommonDialogueMode = "
-                    + "Custom) to enable this.");
-                return;
-            }
-
-            int written = 0;
-            for (int i = 0; i < built.Entries.Count; i++)
-            {
-                var entry = built.Entries[i];
-                if (string.IsNullOrEmpty(entry.Key) || entry.Lines == null)
-                    continue;
-
-                for (int lineIndex = 0; lineIndex < entry.Lines.Length; lineIndex++)
-                {
-                    string lineKey = lineIndex == 0
-                        ? entry.Key
-                        : S1Dialogue.DialogueTableValidator.MakeVariantKey(entry.Key, lineIndex);
-                    table.AddEntry(lineKey, entry.Lines[lineIndex] ?? string.Empty);
-                    written++;
-                }
-            }
-
-            Logger.Debug($"BuildAndSetDatabase wrote {written} line(s) for '{NPC.ID}'.");
-        }
-
-        /// <summary>
-        /// INTERNAL: Resolves the <c>StringTable</c> that custom keyed lines are written into.
-        /// </summary>
-        private UnityEngine.Localization.Tables.StringTable? ResolveCustomDialogueTable(out string? reason)
-        {
-            reason = null;
-
-            try
-            {
-                S1NPCFramework.BaseNPCDataObject? dataObject = NPCDataAccess.GetDataObject(NPC.S1NPC);
-                S1NPCFramework.NPCData? data = dataObject?.GetRuntimeData();
-                S1NPCFramework.Dialogue? dialogue = data?.Dialogue;
-                if (dialogue == null)
-                {
-                    reason = "the NPC has no framework dialogue data";
-                    return null;
-                }
-
-                var localizedTable = dialogue.CustomCommonDialogueTable;
-                if (localizedTable == null)
-                {
-                    reason =
-                        $"CommonDialogueMode is {dialogue.CommonDialogueMode} and "
-                        + "CustomCommonDialogueTable is null";
-                    return null;
-                }
-
-                if (dialogue.CommonDialogueMode != S1NPCFramework.Dialogue.ECommonDialogueMode.Custom)
-                    dialogue.CommonDialogueMode = S1NPCFramework.Dialogue.ECommonDialogueMode.Custom;
-
-                var table = localizedTable.GetTable();
-                if (table == null)
-                {
-                    reason = "the custom dialogue table has no loaded StringTable for the active locale";
-                    return null;
-                }
-
-                // Add the table to the handler's live lookup so the lines resolve without a re-init.
-                try { Handler?._runtimeDialogueCollection?.AddTable(localizedTable); } catch { }
-
-                return table;
-            }
-            catch (Exception ex)
-            {
-                reason = ex.Message;
-                return null;
-            }
+            var entries = builder.BuildInternal();
+            for (int i = 0; i < entries.Count; i++)
+                SetDialogueLinesInternal(entries[i].Key, entries[i].Value);
         }
 
         /// <summary>
         /// Builds a DialogueContainer with choice-based flow and registers it by name.
         /// Use this to define custom conversations for this NPC entirely from code.
-        /// 
-        /// If a custom NPC, you must also call <see cref="BuildAndSetDatabase(Action{DialogueDatabaseBuilder})">BuildAndSetDatabase</see>
-        /// for this to work
         /// </summary>
+        /// <remarks>
+        /// Since game 0.4.8 custom NPCs no longer need a dialogue database for containers to work; use
+        /// <see cref="SetDialogueLines"/> for any keyed lines the container's nodes rely on.
+        /// </remarks>
         public void BuildAndRegisterContainer(string containerName, Action<DialogueContainerBuilder> configure)
         {
             if (string.IsNullOrEmpty(containerName) || configure == null)
@@ -659,7 +675,6 @@ namespace S1API.Entities
 
 #if MONOMELON
         private FieldInfo dialogueContainersField = typeof(S1Dialogue.DialogueHandler).GetField("dialogueContainers", BindingFlags.NonPublic | BindingFlags.Instance);
-        private PropertyInfo dialogueContainersField = typeof(S1Dialogue.DialogueHandler).GetField("dialogueContainers", BindingFlags.NonPublic | BindingFlags.Instance);
 #else
         // In IL2CPP, dialogueContainers is a property, not a field
 #endif
@@ -669,6 +684,8 @@ namespace S1API.Entities
         private readonly NPCDialogueCallbackRegistry _dialogueEndedCallbacks = new NPCDialogueCallbackRegistry();
         private S1Dialogue.DialogueHandler? _hookedHandler;
         private NativeAction? _nativeDialogueEndedDispatcher;
+        private static bool _overrideTextWarned;
+        private static readonly Log Logger = new Log("NPCDialogue");
 
         private bool StartDialogueCompat(string containerName, bool enableBehaviour = true, string entryNodeLabel = "ENTRY")
         {
@@ -687,6 +704,5 @@ namespace S1API.Entities
             Handler.StartDialogue(container, enableBehaviour, entryNodeLabel);
             return true;
         }
-
     }
 }

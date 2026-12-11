@@ -9,9 +9,6 @@ using S1Product = ScheduleOne.Product;
 #endif
 using System;
 using System.Collections.Generic;
-#if MONOMELON
-using S1API.Internal.Utils;
-#endif
 using S1API.Lifecycle;
 using S1API.Logging;
 using UnityEngine;
@@ -20,7 +17,7 @@ namespace S1API.Internal.Properties
 {
     /// <summary>
     /// INTERNAL: Tracks mod-created effects so they can be (re)applied to the game each load.
-    /// Effects are injected into <c>ProductManager._allEffects</c> and given a position
+    /// Effects are added to the native product effect catalog and given a position
     /// on each relevant per-drug MixerMap so they survive being mixed again without crashing the game.
     /// </summary>
     internal static class CustomEffectRegistry
@@ -72,7 +69,9 @@ namespace S1API.Internal.Properties
                 EnsureHooked();
             }
 
-            Apply(entry);
+            var productManager = S1Product.ProductManager.Instance;
+            if (productManager != null)
+                Apply(productManager, entry);
         }
 
         /// <summary>
@@ -114,8 +113,15 @@ namespace S1API.Internal.Properties
 
         private static void ApplyAll()
         {
+            var productManager = S1Product.ProductManager.Instance;
+            if (productManager != null)
+                ApplyAll(productManager);
+        }
+
+        internal static void ApplyAll(S1Product.ProductManager productManager)
+        {
             foreach (var entry in Snapshot())
-                Apply(entry);
+                Apply(productManager, entry);
         }
 
         private static Entry[] Snapshot()
@@ -128,101 +134,27 @@ namespace S1API.Internal.Properties
             }
         }
 
-        private static void Apply(Entry entry)
+        private static void Apply(S1Product.ProductManager productManager, Entry entry)
         {
-            EnsureInEffectRegistry(entry);
-            EnsureInMixMaps(entry);
-        }
-
-        private static void EnsureInEffectRegistry(Entry entry)
-        {
-            if (entry?.S1Effect == null || string.IsNullOrWhiteSpace(entry.S1Effect.ID))
+            if (entry.S1Effect == null)
                 return;
 
             try
             {
-                // Game 0.4.8 removed the PropertyUtility singleton (AllProperties + PropertiesDict).
-                // All effects now live in ProductManager._allEffects and are resolved straight out of
-                // that array by ProductManager.GetEffectsFromIDs, so appending is enough and there is
-                // no separate ID dictionary left to keep in sync.
-                var productManager = S1Product.ProductManager.Instance;
-                if (productManager == null)
-                    return;
-
-                var effect = entry.S1Effect;
-
-#if IL2CPPMELON
-                var allEffects = productManager._allEffects;
-                if (allEffects == null)
-                    return;
-
-                if (ContainsEffectId(allEffects, effect))
-                    return;
-
-                var grown =
-                    new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<S1Properties.Effect>(
-                        allEffects.Length + 1);
-                for (int i = 0; i < allEffects.Length; i++)
-                    grown[i] = allEffects[i];
-                grown[allEffects.Length] = effect;
-
-                productManager._allEffects = grown;
-#else
-                if (ReflectionUtils.TryGetFieldOrProperty(productManager, "_allEffects")
-                    is not S1Properties.Effect[] allEffects)
-                {
-                    Logger.Warning(
-                        "Could not read ProductManager._allEffects; custom effect IDs will not resolve.");
-                    return;
-                }
-
-                if (ContainsEffectId(allEffects, effect))
-                    return;
-
-                var grown = new S1Properties.Effect[allEffects.Length + 1];
-                Array.Copy(allEffects, grown, allEffects.Length);
-                grown[allEffects.Length] = effect;
-
-                ReflectionUtils.TrySetFieldOrProperty(productManager, "_allEffects", grown);
-#endif
+                ProductEffectCatalog.EnsureRegistered(productManager, entry.S1Effect);
             }
             catch (Exception ex)
             {
-                Logger.Error(
-                    $"Failed to add custom effect '{entry.S1Effect?.ID}' to ProductManager._allEffects: {ex}");
-            }
-        }
-
-#if IL2CPPMELON
-        private static bool ContainsEffectId(
-            Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<S1Properties.Effect> allEffects,
-            S1Properties.Effect effect)
-#else
-        private static bool ContainsEffectId(S1Properties.Effect[] allEffects, S1Properties.Effect effect)
-#endif
-        {
-            for (int i = 0; i < allEffects.Length; i++)
-            {
-                var existing = allEffects[i];
-                if (existing != null &&
-                    string.Equals(existing.ID, effect.ID, StringComparison.OrdinalIgnoreCase))
-                    return true;
+                Logger.Error($"Failed to add custom effect '{entry.S1Effect.ID}' to ProductManager: {ex}");
             }
 
-            return false;
+            EnsureInMixMaps(productManager, entry);
         }
 
-        private static void EnsureInMixMaps(Entry entry)
+        private static void EnsureInMixMaps(S1Product.ProductManager productManager, Entry entry)
         {
-            if (entry?.S1Effect == null || entry.S1Drugs == null)
-                return;
-
             try
             {
-                var productManager = S1Product.ProductManager.Instance;
-                if (productManager == null)
-                    return;
-
                 foreach (var drug in entry.S1Drugs)
                 {
                     var map = productManager.GetMixerMap(drug);

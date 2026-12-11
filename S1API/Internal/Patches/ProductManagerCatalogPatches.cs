@@ -10,29 +10,20 @@ using StringList = System.Collections.Generic.List<string>;
 using EffectList = System.Collections.Generic.List<ScheduleOne.Effects.Effect>;
 #endif
 using System;
-using System.Linq;
-using System.Reflection;
 using HarmonyLib;
+using S1API.Internal.Products;
+using S1API.Internal.Properties;
 using S1API.Logging;
 
 namespace S1API.Internal.Patches
 {
     /// <summary>
-    /// INTERNAL: Safety net so a mod-created effect is never lost when the game resolves effects by ID.
-    /// The native resolver silently drops any ID it cannot find in its lookup; this recovers custom effects
-    /// from the mixing maps and the mixing-ingredient list, which our registry always populates, so a custom
-    /// effect survives even if a load-order edge case leaves it out of the lookup.
+    /// INTERNAL: Reconciles registered metadata at manager startup and recovers effects omitted by native ID lookup.
     /// </summary>
-    /// <remarks>
-    /// Game 0.4.8 removed <c>ScheduleOne.Product.PropertyUtility</c> (and with it
-    /// <c>PropertyUtility.GetProperties(List&lt;string&gt;)</c>). Effect ID resolution now lives on
-    /// <c>ProductManager.GetEffectsFromIDs(List&lt;string&gt;)</c>. The target is resolved by name so that a
-    /// further rename degrades to a logged skip instead of failing HarmonyInit for every patch class.
-    /// </remarks>
-    [HarmonyPatch]
-    internal static class PropertyUtilityPatches
+    [HarmonyPatch(typeof(S1Product.ProductManager))]
+    internal static class ProductManagerCatalogPatches
     {
-        private static readonly Log Logger = new Log("PropertyUtilityPatches");
+        private static readonly Log Logger = new Log("ProductManagerCatalogPatches");
 
         private static readonly S1Product.EDrugType[] MixDrugs =
         {
@@ -42,28 +33,22 @@ namespace S1API.Internal.Patches
             S1Product.EDrugType.Shrooms
         };
 
-        private static MethodBase? TargetMethod()
+        [HarmonyPatch(nameof(S1Product.ProductManager.Awake))]
+        [HarmonyPostfix]
+        private static void AwakePostfix(S1Product.ProductManager __instance)
         {
-            // 0.4.8: PropertyUtility.GetProperties(List<string>) -> ProductManager.GetEffectsFromIDs(List<string>).
-            return AccessTools.DeclaredMethod(
-                typeof(S1Product.ProductManager),
-                "GetEffectsFromIDs",
-                new[] { typeof(StringList) });
+            CustomEffectRegistry.ApplyAll(__instance);
+            ProductKindMetadataRegistrationRegistry.ApplyAll("ProductManager.Awake");
         }
 
-        [HarmonyPrepare]
-        private static bool Prepare() => TargetMethod() != null;
-
+        [HarmonyPatch("GetEffectsFromIDs", new[] { typeof(StringList) })]
         [HarmonyPostfix]
-        private static void GetEffectsFromIDs_Postfix(StringList __0, EffectList __result)
+        private static void GetEffectsFromIdsPostfix(
+            S1Product.ProductManager __instance, StringList __0, EffectList __result)
         {
             try
             {
-                if (__0 == null || __result == null || __result.Count == __0.Count)
-                    return;
-
-                var productManager = S1Product.ProductManager.Instance;
-                if (productManager == null)
+                if (__0 == null || __result == null)
                     return;
 
                 for (int i = 0; i < __0.Count; i++)
@@ -72,14 +57,16 @@ namespace S1API.Internal.Patches
                     if (string.IsNullOrEmpty(id) || ContainsId(__result, id))
                         continue;
 
-                    var effect = FindInMixMaps(productManager, id) ?? FindInIngredients(productManager, id);
-                    if (effect != null && !ContainsId(__result, id))
+                    var effect = CustomEffectRegistry.TryGetExisting(id, out var registered)
+                        ? registered
+                        : FindInMixMaps(__instance, id) ?? FindInIngredients(__instance, id);
+                    if (effect != null)
                         __result.Add(effect);
                 }
             }
             catch (Exception ex)
             {
-                Logger.Error($"GetProperties recovery failed: {ex}");
+                Logger.Error($"GetEffectsFromIDs recovery failed: {ex}");
             }
         }
 

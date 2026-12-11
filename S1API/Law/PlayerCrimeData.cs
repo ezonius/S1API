@@ -1,9 +1,9 @@
 #if (IL2CPPMELON)
-using S1PlayerScripts = Il2CppScheduleOne.PlayerScripts;
 using S1Law = Il2CppScheduleOne.Law;
+using S1PlayerScripts = Il2CppScheduleOne.PlayerScripts;
 #elif MONOMELON
-using S1PlayerScripts = ScheduleOne.PlayerScripts;
 using S1Law = ScheduleOne.Law;
+using S1PlayerScripts = ScheduleOne.PlayerScripts;
 #endif
 
 using UnityEngine;

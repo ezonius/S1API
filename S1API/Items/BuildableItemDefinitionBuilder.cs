@@ -10,6 +10,7 @@ using S1Registry = ScheduleOne.Registry;
 
 using System;
 using UnityEngine;
+using S1API.Internal.Items;
 
 namespace S1API.Items
 {
@@ -56,13 +57,12 @@ namespace S1API.Items
         private void CopyPropertiesFrom(S1ItemFramework.BuildableItemDefinition source)
         {
             // Basic ItemDefinition properties
-            _definition._legacyName = source.Name;
-            _definition._legacyDescription = source.Description;
+            ItemDefinitionAccess.CopyText(_definition, source);
             _definition.Category = source.Category;
             _definition.StackLimit = source.StackLimit;
             _definition.AvailableInDemo = source.AvailableInDemo;
             _definition.UsableInFilters = source.UsableInFilters;
-            _definition._icon = source.Icon;
+            ItemDefinitionAccess.SetIcon(_definition, source.Icon);
             _definition.legalStatus = source.legalStatus;
             _definition.PickpocketDifficultyMultiplier = source.PickpocketDifficultyMultiplier;
             _definition.CombatUtility = source.CombatUtility;
@@ -88,11 +88,16 @@ namespace S1API.Items
         /// <param name="name">Display name shown in UI.</param>
         /// <param name="description">Item description shown in tooltips.</param>
         /// <returns>The builder instance for fluent chaining.</returns>
+        /// <remarks>
+        /// Since game 0.4.8 the game localizes item text. S1API returns <paramref name="name"/> and
+        /// <paramref name="description"/> from the native getters as given, so they do not change with the game
+        /// language.
+        /// </remarks>
         public BuildableItemDefinitionBuilder WithBasicInfo(string id, string name, string description)
         {
-            _definition._id = id;
-            _definition._legacyName = name;
-            _definition._legacyDescription = description;
+            ItemDefinitionAccess.SetId(_definition, id);
+            ItemDefinitionAccess.SetDisplayName(_definition, name);
+            ItemDefinitionAccess.SetDescription(_definition, description);
 
             // Update the underlying ScriptableObject name for clarity
             if (!string.IsNullOrEmpty(name))
@@ -121,7 +126,7 @@ namespace S1API.Items
         /// <returns>The builder instance for fluent chaining.</returns>
         public BuildableItemDefinitionBuilder WithIcon(Sprite icon)
         {
-            _definition._icon = icon;
+            ItemDefinitionAccess.SetIcon(_definition, icon);
             return this;
         }
 

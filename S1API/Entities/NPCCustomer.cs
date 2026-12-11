@@ -1117,6 +1117,7 @@ namespace S1API.Entities
                 var hintDisplay = S1DevUtilities.Singleton<S1UI.HintDisplay>.Instance;
                 if (hintDisplay != null)
                 {
+                    // Game 0.4.8 removed ShowHint_20s; this is its 20-second equivalent.
                     hintDisplay.ShowHintForDuration($"You can now hire <h1>{dealer.NPC.FullName}</h> as a dealer.", 20f);
                 }
                 
@@ -1124,20 +1125,16 @@ namespace S1API.Entities
                 var closestPlayer = GetClosestPlayer(NPC.gameObject.transform.position, out var distance);
                 if (closestPlayer == S1PlayerScripts.Player.Local && distance < 6f)
                 {
-                    // Get dialogue database from the NPC's dialogue handler
+                    // Same key and placeholder as the native Customer.RecommendDealer since game 0.4.8
                     var dialogueHandler = NPC.S1NPC?.DialogueHandler;
                     if (dialogueHandler != null)
                     {
-                        // Game 0.4.8 removed DialogueHandler.Database and module-scoped GetLine; lines
-                        // now resolve by flat key through the handler's runtime dialogue collection.
-                        var dialogueLine = dialogueHandler.GetDialogueLine(
-                            "post_deal_recommend_dealer"
-                        );
+                        var dialogueLine = NPC.Dialogue.GetDialogueLine("Customer/post_deal_recommend_dealer");
                         
                         if (!string.IsNullOrEmpty(dialogueLine))
                         {
-                            // Replace placeholder with dealer name
-                            dialogueLine = dialogueLine.Replace("<NAME>", dealer.NPC.FullName);
+                            // Native lines use {Name}; <NAME> covers lines set by mods written for older games.
+                            dialogueLine = ReplaceNamePlaceholder(dialogueLine, dealer.NPC.FullName);
                             
                             // Create dialogue container
                             var container = ScriptableObject.CreateInstance<S1Dialogue.Conversation>();
@@ -1171,6 +1168,13 @@ namespace S1API.Entities
                 Logger.Warning($"Exception in RecommendDealer for {NPC.ID}: {ex.Message}");
             }
         }
+
+        private static string ReplaceNamePlaceholder(string line, string name) =>
+            System.Text.RegularExpressions.Regex.Replace(
+                line,
+                @"\{name\}|<name>",
+                _ => name ?? string.Empty,
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
         private System.Collections.IEnumerator WaitAndShowDialogue(S1Dialogue.Conversation container, S1Dialogue.DialogueHandler handler)
         {
